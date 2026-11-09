@@ -19,3 +19,4 @@ Decidiu-se adotar:
   - Inicialização e recompilação quase instantâneas durante o desenvolvimento.
 - **Negativas / Mitigações:**
   - Curva de aprendizado associada aos novos recursos do React 19 e TypeScript; mitigada pela padronização das interfaces em `src/types/index.ts`.
+

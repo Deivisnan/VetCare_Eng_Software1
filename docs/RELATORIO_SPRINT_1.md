@@ -34,19 +34,23 @@ A especificação de requisitos do VetCare é composta por 17 requisitos funcion
 
 ### 3. Arquitetura da Solução e Decisões de Projeto (ADRs)
 
-A implementação segue uma arquitetura orientada a componentes em camada única de frontend (SPA), com forte desacoplamento entre apresentação e lógica de negócios.
+A implementação adota uma **arquitetura Monorepo profissional** (gerenciada via NPM Workspaces), garantindo desacoplamento estrito entre a interface do usuário e a camada de serviços e regras de negócio:
+- `/frontend`: Aplicação SPA reativa construída com React 19, TypeScript, Vite e Tailwind CSS v4, com cliente HTTP e resiliência offline-first.
+- `/backend`: API RESTful estruturada em arquitetura em camadas limpas (Express + TypeScript com Controllers, Services, Repositories e Middlewares de tratamento global de erros e logs).
 
 #### 3.1 Tecnologias Adotadas
-- **React 19 + TypeScript**: Garantia de tipagem estática e reatividade performática.
-- **Vite 8**: Ferramenta de build moderno e tempo de inicialização submétrico.
-- **Tailwind CSS v4**: Estilização baseada em utilitários e suporte a design responsivo.
-- **Acessibilidade (Easy-Read Mode)**: Alternância dinâmica de contraste e tipografia para facilitar o uso por profissionais em ambientes clínicos ou dispositivos móveis.
+- **Frontend Core**: React 19 + TypeScript + Vite.
+- **Backend Core**: Node.js + Express + TypeScript com execução desacoplada e graceful shutdown.
+- **Estilização & Design System**: Tailwind CSS v4 com suporte a layout responsivo (Mobile First).
+- **Acessibilidade (Easy-Read Mode)**: Alternância dinâmica de contraste e tipografia para facilitar o uso por profissionais seniores ou em dispositivos móveis.
+- **Padrões de Governança**: NPM Workspaces centralizado na raiz e `.editorconfig` para padronização de código.
 
 #### 3.2 Registro de Decisões de Arquitetura (ADRs)
-Para documentar as decisões e eventuais adaptações técnicas em relação à concepção original, foram registradas 3 ADRs formais:
+Para documentar as decisões e eventuais adaptações técnicas em relação à concepção original, foram registradas 4 ADRs formais:
 1. **ADR 001 - Adoção do React 19 com TypeScript e Vite**: Justifica a escolha pela integridade de tipos no domínio médico veterinário e rapidez no ciclo de desenvolvimento.
 2. **ADR 002 - Design System Responsivo com Tailwind CSS v4 e Modo de Acessibilidade**: Justifica o uso de layout responsivo com Drawer mobile e modo adaptativo de visualização.
-3. **ADR 003 - Camada Centralizada de Serviços (`StorageService`) e Persistência Híbrida**: Na Sprint 1, adotou-se o armazenamento estruturado no navegador com inicialização de dados (*mock seed*) para viabilizar testes imediatos sem acoplamento a servidores externos, mantendo a assinatura dos métodos pronta para integração com APIs REST na Sprint 2.
+3. **ADR 003 - Camada Centralizada de Serviços e Persistência Híbrida**: Na Sprint 1, garantiu o isolamento dos dados e contratos de negócio.
+4. **ADR 004 - Migração para Arquitetura Monorepo Profissional**: Documenta a evolução para separação em `/frontend` e `/backend` RESTful com arquitetura limpa, facilitando testes, manutenibilidade e implantação independente.
 
 ---
 
@@ -75,3 +79,4 @@ O sistema inicia com dados simulados e permite testar imediatamente o login de t
 
 ### 5. Considerações Finais e Próximos Passos
 A entrega da Sprint 1 cobriu integralmente os 30% dos requisitos propostos, além de estruturar o alicerce para os módulos da Sprint 2 (Prontuário Médico, Vacinas, Prescrições e Financeiro). A suite de código passa sem erros de compilação ou de tipos no TypeScript (`npm run lint`), garantindo estabilidade e manutenibilidade.
+

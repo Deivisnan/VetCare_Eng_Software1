@@ -34,12 +34,14 @@
 ---
 
 ### Slide 4: Arquitetura da Solução e Decisões de Projeto (ADRs)
-- **Frontend SPA Moderno:** React 19 + TypeScript + Vite.
-- **Design System e Usabilidade:** Tailwind CSS v4 com layout adaptativo (Drawer e BottomNav no mobile).
+- **Monorepo Profissional:** Gerenciado via NPM Workspaces, desacoplando rigorosamente `/frontend` e `/backend`.
+- **Backend RESTful:** Express + TypeScript com arquitetura em camadas (Controllers, Services, Repositories).
+- **Frontend SPA Reativo:** React 19 + TypeScript + Vite + Tailwind CSS v4 com cliente HTTP resiliente (Offline-First).
 - **Architecture Decision Records (ADRs):**
   - **ADR 001:** Tipagem estática rigorosa das entidades clínicas com TypeScript.
-  - **ADR 002:** Componentes acessíveis e modo para profissionais seniores.
-  - **ADR 003:** Abstração de persistência via `StorageService` para agilidade na Sprint 1 e facilidade de migração para API/Banco na Sprint 2.
+  - **ADR 002:** Componentes acessíveis e modo para profissionais seniores (*Easy-Read*).
+  - **ADR 003:** Abstração de persistência com contratos de repositório.
+  - **ADR 004:** Migração para arquitetura Monorepo e API RESTful desacoplada.
 
 ---
 
@@ -65,3 +67,4 @@
   - Prontuário eletrônico unificado e histórico de exames (REQ 11).
   - Módulo de vacinação e disparo de notificações automáticas via WhatsApp (REQ 12 e REQ 16).
   - Controle de pagamentos, fluxo de caixa e relatórios analíticos (REQ 14, 15 e 17).
+

@@ -1,50 +1,89 @@
-# 🐾 VetCare - Sistema de Gestão para Clínica Veterinária
+# 🐾 VetCare - Sistema de Gestão para Clínica Veterinária (Monorepo)
 
 [![React](https://img.shields.io/badge/React-19-blue.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue.svg)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-8-purple.svg)](https://vitejs.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-20-green.svg)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-4.21-lightgrey.svg)](https://expressjs.com/)
 [![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-38bdf8.svg)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Architecture](https://img.shields.io/badge/Architecture-Monorepo%20Clean%20Arch-orange.svg)](#arquitetura-do-monorepo)
 
-O **VetCare** é um sistema integrado de gestão para clínicas e hospitais veterinários desenvolvido no âmbito da disciplina de Engenharia de Software. O software foi concebido para automatizar e otimizar desde a recepção de pacientes e marcação de consultas até prontuários médicos, vacinação, prescrição digital e controle financeiro.
-
----
-
-## 🚀 Entregáveis da Sprint 1 (Primeira Etapa - 30% dos Requisitos)
-
-Nesta primeira etapa de implementação, foram selecionados e entregues os **requisitos funcionais centrais e de alta prioridade**, constituindo o núcleo transacional da clínica:
-
-| Código | Requisito Funcional | Descrição | Status na Sprint 1 |
-| :---: | :--- | :--- | :---: |
-| **REQ 02** | **Autenticação de Usuários (RBAC)** | Login baseado em perfis (*Administrador*, *Recepcionista*, *Veterinário*) com controle de visualização e permissões por papel. | ✅ Concluído |
-| **REQ 03** | **Recuperação de Senha** | Modal e fluxo simulado para solicitação de redefinição de credenciais de acesso. | ✅ Concluído |
-| **REQ 04** | **Gestão de Tutores (Clientes)** | Cadastro completo (CPF, telefone, e-mail, endereço residencial), listagem, pesquisa em tempo real e edição. | ✅ Concluído |
-| **REQ 05** | **Gestão de Animais (Pacientes)** | Cadastro de pets vinculado ao tutor, espécie (canina, felina, etc.), raça, sexo, peso, data de nascimento e alergias. | ✅ Concluído |
-| **REQ 06** | **Gestão de Veterinários** | Cadastro de médicos veterinários com número de CRMV, especialidade clínica, telefones de contato e horários de trabalho. | ✅ Concluído |
-| **REQ 07** | **Agendamento de Consultas** | Marcação de consultas vinculando paciente, tutor, veterinário, tipo (Rotina, Cirurgia, Emergência, etc.), data e horário. | ✅ Concluído |
-| **REQ 08** | **Cancelamento de Consultas** | Cancelamento de consultas agendadas com exigência de justificativa formal registrada no sistema. | ✅ Concluído |
-| **REQ 09** | **Visualização e Controle da Agenda** | Exibição em calendário e cartões com filtros por data, status (Agendada, Em Atendimento, Concluída) e médico responsável. | ✅ Concluído |
-
-> *Nota: Os módulos adicionais da aplicação (Atendimento Clínico - REQ 10, Prontuário - REQ 11, Vacinas - REQ 12, Prescrições - REQ 13 e Financeiro - REQ 14/15) já se encontram com bases avançadas implementadas no código-fonte, antecipando as próximas sprints.*
+O **VetCare** é um sistema completo de gestão médico-veterinária e administrativa desenvolvido na disciplina de Engenharia de Software. O projeto está estruturado em uma **arquitetura monorepo profissional**, separando rigorosamente a camada de apresentação (*Frontend SPA*) e a camada de serviços e regras de negócio (*Backend API RESTful*).
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## 🏛️ Arquitetura do Monorepo
 
-- **Frontend Core**: [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- **Build Tool**: [Vite 8](https://vitejs.dev/)
-- **Estilização & Design System**: [Tailwind CSS v4](https://tailwindcss.com/)
-- **Ícones & Animações**: [Lucide React](https://lucide.dev/) & [Motion](https://motion.dev/)
-- **Acessibilidade**: Modo de Leitura Facilitada (*Easy-Read Mode*) com contraste elevado e fontes aumentadas para telas compactas e usuários seniores.
-- **Persistência**: Camada desacoplada `StorageService` em LocalStorage com semente (*seed*) rica de dados clínicos de Salvador/BA.
+O repositório é gerenciado através do padrão **NPM Workspaces**, composto por duas aplicações desacopladas:
+
+```text
+VetCare_Eng_Software1/
+├── backend/                       # API RESTful (Express + TypeScript + Clean Layers)
+│   ├── src/
+│   │   ├── config/                # Variáveis de ambiente e configuração de portas/CORS
+│   │   ├── controllers/           # Camada de controle e tratamento de requisições HTTP
+│   │   ├── services/              # Camada de regras de negócio (validações, REQs)
+│   │   ├── repositories/          # Abstração de acesso a dados e seed de clínica
+│   │   ├── middlewares/           # Logger, tratamento global de erros e CORS
+│   │   ├── routes/                # Rotas modulares (/api/tutors, /api/animals, etc.)
+│   │   ├── types/                 # Modelos e contratos estritos do domínio
+│   │   ├── app.ts                 # Configuração do express e middlewares globais
+│   │   └── server.ts              # Inicialização do servidor com graceful shutdown
+│   ├── package.json
+│   └── tsconfig.json
+│
+├── frontend/                      # Interface Reativa (React 19 + TypeScript + Vite + Tailwind v4)
+│   ├── src/
+│   │   ├── components/            # Componentes reutilizáveis (Navbar, Sidebar, Modais)
+│   │   ├── services/              # Cliente HTTP (ApiService) e persistência
+│   │   ├── views/                 # Telas do sistema (Agenda, Tutores, Animais, etc.)
+│   │   ├── types/                 # Interfaces do domínio
+│   │   ├── utils/                 # Formatadores de CPF, moeda e telefone
+│   │   ├── App.tsx                # Roteamento e orquestração da interface
+│   │   └── index.css              # Estilos utilitários Tailwind CSS v4
+│   ├── package.json
+│   └── vite.config.ts
+│
+├── docs/                          # Documentação técnica e Engenharia de Software
+│   ├── adr/                       # Architecture Decision Records (ADRs 001 a 004)
+│   ├── RELATORIO_SPRINT_1.md      # Relatório completo para entrega em PDF
+│   └── SLIDES_APRESENTACAO.md     # Roteiro pronto para slides (PowerPoint)
+│
+├── .editorconfig                  # Padrões consistentes de codificação
+├── package.json                   # Orquestrador raiz dos workspaces
+└── README.md
+```
+
+---
+
+## 🚀 Entregáveis da Sprint 1 (~30% dos Requisitos Funcionais)
+
+| Código | Requisito | Camada Backend | Camada Frontend |
+| :---: | :--- | :--- | :--- |
+| **REQ 02** | **Autenticação RBAC** | `POST /api/auth/login` | Tela de Login com troca rápida de perfil e validação |
+| **REQ 03** | **Recuperação de Senha** | `POST /api/auth/forgot-password` | Modal interativo com feedback ao usuário |
+| **REQ 04** | **Gestão de Tutores** | `CRUD /api/tutors` | Listagem, busca em tempo real por CPF/nome e formulário |
+| **REQ 05** | **Gestão de Animais** | `CRUD /api/animals` | Cadastro de pets associado a tutores, espécies e alergias |
+| **REQ 06** | **Gestão de Veterinários**| `CRUD /api/vets` | Cadastro com CRMV, horários e especialidade médica |
+| **REQ 07** | **Agendamento de Consultas**| `POST /api/appointments` | Agendamento dinâmico com cálculo de duração e horário |
+| **REQ 08** | **Cancelamento com Justificativa** | `POST /api/appointments/:id/cancel` | Regra de negócio obrigatória: exige justificativa (mín. 5 chars) |
+| **REQ 09** | **Visualização da Agenda** | `GET /api/appointments` | Grade visual com filtros por período, médico e status |
+
+---
+
+## 🛠️ Tecnologias e Padrões Sênior Aplicados
+
+- **Separação de Preocupações (SoC):** Desacoplamento estrito entre apresentação (Frontend), regras de negócio (Services) e transporte de dados (Controllers/Routes).
+- **Graceful Shutdown & Tratamento Global de Erros:** Servidor Node escuta sinais `SIGTERM` e `SIGINT` para fechamento limpo e middlewares capturam exceções sem derrubar o processo.
+- **Resiliência e Arquitetura Offline-First:** O `ApiService` do Frontend comunica-se com o backend e conta com camada desacoplada para contingência.
+- **Tipagem Estática de Ponta a Ponta:** TypeScript configurado com `strict: true` tanto no frontend quanto no backend.
+- **Acessibilidade:** Modo de leitura facilitada (*Easy-Read Mode*) persistido localmente.
 
 ---
 
 ## 📋 Pré-requisitos
 
-Certifique-se de ter instalado em sua máquina:
-- **Node.js**: versão 18 ou superior (recomendado Node v20 LTS).
-- **npm**: versão 9 ou superior.
+- **Node.js**: >= 18.x (Recomendado v20 LTS)
+- **npm**: >= 9.x
 
 ---
 
@@ -56,75 +95,76 @@ git clone https://github.com/deivisnan-bispo/VetCare_Eng_Software.git
 cd VetCare_Eng_Software/VetCare_Eng_Software1
 ```
 
-### 2. Instalar as dependências
+### 2. Instalar as dependências de todo o Monorepo
+Na raiz do projeto, instale todas as dependências de ambos os workspaces de uma só vez:
 ```bash
 npm install --legacy-peer-deps
 ```
 
-### 3. Iniciar o servidor de desenvolvimento
+### 3. Executar o sistema
+
+#### Opção A: Rodar Backend e Frontend em paralelo (Recomendado)
 ```bash
-npm run dev
+npm run dev:all
 ```
 
-O terminal exibirá a URL de acesso local (geralmente `http://localhost:3000` ou `http://localhost:5173`). Abra o link no seu navegador.
-
-### 4. Executar verificação de tipos e compilação
+#### Opção B: Rodar apenas o Frontend (Porta 3000)
 ```bash
-# Checagem estática de tipos TypeScript
+npm run dev:frontend
+# ou: npm run dev
+```
+
+#### Opção C: Rodar apenas o Backend API RESTful (Porta 3001)
+```bash
+npm run dev:backend
+```
+
+### 4. Compilação e Checagem Estática de Tipos
+```bash
+# Valida TypeScript no frontend e backend simultaneamente
 npm run lint
 
-# Build de produção
+# Gera as builds de produção
 npm run build
 ```
 
 ---
 
-## 🔑 Contas Pré-cadastradas para Testes
+## 🌐 Endpoints da API RESTful (Backend)
 
-O sistema já é inicializado com usuários pré-configurados para validação imediata de cada perfil:
+O backend roda em `http://localhost:3001/api`:
+
+- `GET  /api/health` — Verificação de integridade da API
+- `POST /api/auth/login` — Autenticação de usuários (REQ 02)
+- `POST /api/auth/forgot-password` — Solicitação de reset de senha (REQ 03)
+- `GET  /api/auth/users` — Listagem de usuários do sistema
+- `GET  /api/tutors` — Listagem de tutores (suporta `?search=`) (REQ 04)
+- `POST /api/tutors` — Cadastro de tutor
+- `PUT  /api/tutors/:id` — Atualização de tutor
+- `DELETE /api/tutors/:id` — Remoção de tutor (com validação de dependências)
+- `GET  /api/animals` — Listagem de animais (suporta `?tutorId=` e `?search=`) (REQ 05)
+- `POST /api/animals` — Cadastro de animal
+- `GET  /api/vets` — Listagem do corpo clínico (REQ 06)
+- `GET  /api/appointments` — Listagem de consultas (suporta `?date=`, `?vetId=`, `?status=`) (REQ 09)
+- `POST /api/appointments` — Agendamento de consulta (REQ 07)
+- `POST /api/appointments/:id/cancel` — Cancelamento com justificativa formal obrigatória (REQ 08)
+- `GET  /api/clinic/config` — Dados institucionais e responsável técnico (CRMV)
+
+---
+
+## 🔑 Credenciais de Acesso (Demonstração)
 
 | Papel | Nome | E-mail de Acesso | Foco no Sistema |
 | :--- | :--- | :--- | :--- |
-| **Veterinária** | Dra. Larissa Pinheiro | `larissa.leoncio@ufba.br` | Atendimento clínico, prontuários, vacinas e prescrições. |
-| **Recepcionista** | Roberto Lima | `recepcao@vetcare.com.br` | Cadastro de tutores e animais, marcação e cancelamento de consultas. |
-| **Administrador** | Carlos Mendes | `admin@vetcare.com.br` | Acesso global, relatórios, caixa financeiro e gestão de usuários. |
-
-*(Em ambiente de demonstração, qualquer senha informada é aceita para os e-mails acima, e há botões de login rápido com 1 clique na tela inicial).*
+| **Veterinária** | Dra. Larissa Pinheiro | `larissa.leoncio@ufba.br` | Atendimento clínico, prontuários e prescrições. |
+| **Recepcionista** | Roberto Lima | `recepcao@vetcare.com.br` | Agendamentos, recepção, cadastro de tutores e animais. |
+| **Administrador** | Carlos Mendes | `admin@vetcare.com.br` | Visão executiva, relatórios e gestão de equipe. |
 
 ---
 
-## 📁 Estrutura de Diretórios
+## 📐 Architecture Decision Records (ADRs)
 
-```text
-├── docs/                      # Documentação de Engenharia de Software e ADRs
-│   └── adr/                   # Architecture Decision Records
-│       ├── ADR-001-frontend-react-typescript.md
-│       ├── ADR-002-tailwind-design-system-acessibilidade.md
-│       └── ADR-003-camada-de-servicos-e-persistencia.md
-├── src/
-│   ├── components/            # Componentes reutilizáveis (Navbar, Sidebar, Modais, Drawer)
-│   ├── services/              # Camada de abstração e persistência (StorageService)
-│   ├── types/                 # Definições estritas de tipos e interfaces TypeScript
-│   ├── utils/                 # Formatadores de CPF, moeda, datas e telefone
-│   ├── views/                 # Telas e módulos do sistema (Agenda, Tutores, Animais, etc.)
-│   ├── App.tsx                # Roteamento de telas e estado raiz da aplicação
-│   ├── main.tsx               # Ponto de entrada do React
-│   └── index.css              # Configurações globais do Tailwind CSS
-├── package.json               # Dependências e scripts npm
-├── tsconfig.json              # Configurações do compilador TypeScript
-└── vite.config.ts             # Configuração do bundler Vite
-```
-
----
-
-## 📐 Registro de Decisões Arquiteturais (ADRs)
-
-Todas as decisões arquiteturais tomadas durante a concepção e implementação do VetCare estão documentadas na pasta [`docs/adr/`](docs/adr/):
-- **ADR 001**: Adoção do React 19 com TypeScript e Vite.
-- **ADR 002**: Design System com Tailwind CSS v4 e Modo de Acessibilidade (Easy-Read).
-- **ADR 003**: Camada de Serviços Centralizada e Persistência Híbrida para a Sprint 1.
-
----
-
-## 👥 Equipe do Projeto
-Projeto desenvolvido para a disciplina de Engenharia de Software.
+- [**ADR 001**](docs/adr/ADR-001-frontend-react-typescript.md): Adoção do React 19 com TypeScript e Vite.
+- [**ADR 002**](docs/adr/ADR-002-tailwind-design-system-acessibilidade.md): Design System Responsivo com Tailwind CSS v4 e Acessibilidade.
+- [**ADR 003**](docs/adr/ADR-003-camada-de-servicos-e-persistencia.md): Camada de Serviços Centralizada e Persistência Híbrida.
+- [**ADR 004**](docs/adr/ADR-004-migracao-arquitetura-monorepo.md): Migração para Arquitetura Monorepo Profissional (Backend RESTful + Frontend SPA).

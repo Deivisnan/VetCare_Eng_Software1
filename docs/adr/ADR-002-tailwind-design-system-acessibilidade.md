@@ -19,3 +19,4 @@ Decidiu-se adotar:
   - Atendimento a boas práticas de acessibilidade e usabilidade (WCAG).
 - **Negativas / Mitigações:**
   - Classes utilitárias longas no JSX; mitigado pela componentização de botões, modais e cartões reutilizáveis.
+

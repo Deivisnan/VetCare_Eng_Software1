@@ -165,8 +165,8 @@ docker -v   # caso utilize Docker
 ### Passo 1: Clonar o repositório e entrar na pasta do projeto
 
 ```bash
-git clone https://github.com/deivisnan-bispo/VetCare_Eng_Software.git
-cd VetCare_Eng_Software/VetCare_Eng_Software1
+git clone https://github.com/Deivisnan/VetCare_Eng_Software1.git
+cd VetCare_Eng_Software1
 ```
 
 ### Passo 2: Instalar as dependências do Monorepo (Frontend + Backend)

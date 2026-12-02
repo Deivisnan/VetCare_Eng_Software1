@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vetcare_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vetcare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vetcare_secure_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-vetcare_db}
+      TZ: America/Bahia
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - vetcare_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vetcare} -d ${POSTGRES_DB:-vetcare_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  vetcare_pgdata:
+    driver: local

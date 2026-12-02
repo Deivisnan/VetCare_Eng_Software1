@@ -8,7 +8,7 @@ export interface User {
   avatarUrl?: string;
   active: boolean;
   phone?: string;
-  crmv?: string; // For veterinarians
+  crmv?: string;
   createdAt: string;
 }
 
@@ -41,7 +41,7 @@ export interface Animal {
   species: Species;
   breed: string;
   sex: AnimalSex;
-  birthDate: string; // YYYY-MM-DD
+  birthDate: string;
   weightKg: number;
   coatColor: string;
   isNeutered: boolean;
@@ -56,7 +56,7 @@ export interface Veterinarian {
   id: string;
   userId?: string;
   name: string;
-  crmv: string; // e.g. CRMV-BA 12345
+  crmv: string;
   specialty: string;
   phone: string;
   email: string;
@@ -64,18 +64,18 @@ export interface Veterinarian {
   active: boolean;
 }
 
-export type AppointmentType = 
-  | 'Rotina' 
-  | 'Emergência' 
-  | 'Retorno' 
-  | 'Especialista' 
-  | 'Cirurgia' 
+export type AppointmentType =
+  | 'Rotina'
+  | 'Emergência'
+  | 'Retorno'
+  | 'Especialista'
+  | 'Cirurgia'
   | 'Vacinação';
 
-export type AppointmentStatus = 
-  | 'Agendada' 
-  | 'Em Atendimento' 
-  | 'Concluída' 
+export type AppointmentStatus =
+  | 'Agendada'
+  | 'Em Atendimento'
+  | 'Concluída'
   | 'Cancelada';
 
 export interface Appointment {
@@ -83,8 +83,8 @@ export interface Appointment {
   animalId: string;
   tutorId: string;
   vetId: string;
-  date: string; // YYYY-MM-DD
-  time: string; // HH:mm
+  date: string;
+  time: string;
   durationMinutes: number;
   type: AppointmentType;
   status: AppointmentStatus;
@@ -111,13 +111,13 @@ export interface ClinicalRecord {
   appointmentId?: string;
   animalId: string;
   vetId: string;
-  date: string; // YYYY-MM-DD HH:mm
-  chiefComplaint: string; // Queixa principal
+  date: string;
+  chiefComplaint: string;
   anamnesis: string;
   physicalExam: PhysicalExam;
   diagnosis: string;
   proceduresDone: string[];
-  clinicalConduct: string; // Conduta clínica
+  clinicalConduct: string;
   attachments?: Array<{ name: string; type: string; date: string }>;
   createdAt: string;
 }
@@ -128,8 +128,8 @@ export interface VaccinationRecord {
   vaccineName: string;
   batchNumber: string;
   manufacturer?: string;
-  applicationDate: string; // YYYY-MM-DD
-  nextDoseDate: string; // YYYY-MM-DD (previsão da próxima dose)
+  applicationDate: string;
+  nextDoseDate: string;
   vetId: string;
   status: 'Aplicada' | 'Pendente' | 'Atrasada';
   notes?: string;
@@ -141,8 +141,8 @@ export interface PrescriptionItem {
   medication: string;
   dosage: string;
   route: 'Oral' | 'Tópica' | 'Subcutânea' | 'Intramuscular' | 'Intravenosa' | 'Oftálmica' | 'Otológica';
-  frequency: string; // e.g. "A cada 12 horas"
-  duration: string; // e.g. "Por 7 dias"
+  frequency: string;
+  duration: string;
   instructions?: string;
 }
 
@@ -185,7 +185,7 @@ export interface NotificationLog {
   title: string;
   message: string;
   sentAt: string;
-  status: 'Enviado' | 'Falha' | 'Simulado';
+  status: 'Enviado' | 'Pendente' | 'Falha';
 }
 
 export interface ClinicConfig {

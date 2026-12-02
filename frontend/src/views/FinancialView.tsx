@@ -1,60 +1,70 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   DollarSign,
   Plus,
-  CreditCard,
-  QrCode,
-  Banknote,
   Receipt,
   TrendingUp,
   Clock,
-  CheckCircle,
   X,
   Search,
-  Filter,
-  Calendar,
-  Printer,
-  Dog,
-  User,
-  ArrowUpRight
+  Loader2,
 } from 'lucide-react';
-import { Payment, PaymentMethod, PaymentStatus, Tutor, Animal, Appointment, UserRole } from '../types';
-import { StorageService } from '../services/storage';
-import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
+import { Payment, PaymentMethod, PaymentStatus, Tutor, Animal, Appointment, UserRole, ClinicConfig } from '../types';
+import { ApiService } from '../services/api';
+import { useFeedback } from '../components/FeedbackProvider';
+import { formatCurrency, formatDateTime } from '../utils/formatters';
 
 interface FinancialViewProps {
   payments: Payment[];
   tutors: Tutor[];
   animals: Animal[];
   appointments: Appointment[];
+  clinicConfig: ClinicConfig | null;
   userRole: UserRole;
   initialOpenNew?: boolean;
+  onDataChanged: () => void;
 }
 
 export const FinancialView: React.FC<FinancialViewProps> = ({
   payments,
   tutors,
   animals,
-  appointments,
-  userRole,
-  initialOpenNew = false
+  clinicConfig,
+  initialOpenNew = false,
+  onDataChanged,
 }) => {
+  const { notify } = useFeedback();
   const [periodFilter, setPeriodFilter] = useState<'today' | 'week' | 'month' | 'all'>('month');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(initialOpenNew);
+  const [isSaving, setIsSaving] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState<Payment | null>(null);
 
-  const config = StorageService.getConfig();
+  const config: ClinicConfig = clinicConfig || {
+    clinicName: 'VetCare Centro Clínico & Hospital Veterinário',
+    cnpj: '47.518.390/0001-82',
+    phone: '(71) 3341-8900',
+    email: 'contato@vetcareclinic.com.br',
+    address: 'Av. Paulo VI, 1420 - Pituba, Salvador - BA',
+    technicalResponsible: {
+      name: 'Dra. Camila Vasconcelos',
+      crmv: 'CRMV-BA 19450',
+      email: 'camila.vasconcelos@vetcareclinic.com.br',
+    },
+  };
 
-  // New Payment Form (REQ 14)
+  // New Payment Form
   const [formTutorId, setFormTutorId] = useState(tutors[0]?.id || '');
   const [formAnimalId, setFormAnimalId] = useState('');
-  const [formAppointmentId, setFormAppointmentId] = useState('');
   const [formDescription, setFormDescription] = useState('Consulta Clínica Veterinária');
-  const [formTotalAmount, setFormTotalAmount] = useState(180);
+  const [formTotalAmount, setFormTotalAmount] = useState(190);
   const [formDiscountAmount, setFormDiscountAmount] = useState(0);
   const [formMethod, setFormMethod] = useState<PaymentMethod>('PIX');
   const [formStatus, setFormStatus] = useState<PaymentStatus>('Pago');
+
+  useEffect(() => {
+    if (!formTutorId && tutors.length > 0) setFormTutorId(tutors[0].id);
+  }, [tutors, formTutorId]);
 
   const getTutor = (id: string) => tutors.find(t => t.id === id);
   const getAnimal = (id: string) => animals.find(a => a.id === id);
@@ -117,45 +127,44 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
     return breakdown;
   }, [paidPayments]);
 
-  const handleSavePayment = (e: React.FormEvent) => {
+  const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTutorId || formTotalAmount <= 0) {
-      alert('Informe o tutor e o valor total do atendimento.');
+      notify('warning', 'Campos obrigatórios', 'Informe o tutor e um valor total maior que zero.');
       return;
     }
 
-    const finalAmount = Math.max(0, formTotalAmount - formDiscountAmount);
-    const receiptNum = `REC-${new Date().getFullYear()}-${String(payments.length + 1).padStart(4, '0')}`;
-    const nowIso = new Date().toISOString();
-
-    const newPayment: Payment = {
-      id: `pay-${Date.now()}`,
-      receiptNumber: receiptNum,
-      appointmentId: formAppointmentId || undefined,
-      tutorId: formTutorId,
-      animalId: formAnimalId || undefined,
-      description: formDescription.trim(),
-      totalAmount: formTotalAmount,
-      discountAmount: formDiscountAmount,
-      finalAmount,
-      method: formMethod,
-      status: formStatus,
-      paidAt: formStatus === 'Pago' ? nowIso : undefined,
-      createdAt: nowIso
-    };
-
-    StorageService.savePayment(newPayment);
-    setIsNewModalOpen(false);
-    setViewingReceipt(newPayment); // Preview receipt directly!
+    setIsSaving(true);
+    try {
+      const created = await ApiService.createPayment({
+        tutorId: formTutorId,
+        animalId: formAnimalId || undefined,
+        description: formDescription.trim(),
+        totalAmount: Number(formTotalAmount),
+        discountAmount: Number(formDiscountAmount) || 0,
+        method: formMethod,
+        status: formStatus,
+      });
+      notify('success', 'Pagamento registrado', `Recibo ${created.receiptNumber} emitido com sucesso.`);
+      setIsNewModalOpen(false);
+      setViewingReceipt(created);
+      onDataChanged();
+    } catch (err) {
+      notify('error', 'Erro ao registrar pagamento', err instanceof Error ? err.message : 'Tente novamente.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleTogglePaymentStatus = (p: Payment) => {
+  const handleTogglePaymentStatus = async (p: Payment) => {
     const newStatus: PaymentStatus = p.status === 'Pago' ? 'Pendente' : 'Pago';
-    StorageService.savePayment({
-      ...p,
-      status: newStatus,
-      paidAt: newStatus === 'Pago' ? new Date().toISOString() : undefined
-    });
+    try {
+      await ApiService.updatePayment(p.id, { status: newStatus });
+      notify('success', 'Status atualizado', `Recibo ${p.receiptNumber} marcado como ${newStatus}.`);
+      onDataChanged();
+    } catch (err) {
+      notify('error', 'Erro ao atualizar pagamento', err instanceof Error ? err.message : 'Tente novamente.');
+    }
   };
 
   return (
@@ -164,25 +173,26 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Módulo Financeiro & Caixa (REQ 14, REQ 15)
+            Módulo Financeiro & Caixa
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Dashboard com valores recebidos, a receber, ticket médio e registro de pagamentos.
+            Dashboard financeiro com receitas recebidas, valores a receber, ticket médio e emissão de recibos.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => setIsNewModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Registrar Pagamento (REQ 14)</span>
+          <span>Registrar Pagamento</span>
         </button>
       </div>
 
-      {/* Period Filter Bar (REQ 15) */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg font-medium w-full sm:w-auto">
+      {/* Period Filter Bar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl font-medium">
           <button
             onClick={() => setPeriodFilter('today')}
             className={`px-3 py-1.5 rounded-md transition-colors ${
@@ -439,20 +449,20 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         </div>
       </div>
 
-      {/* Modal 1: Registrar Pagamento (REQ 14) */}
+      {/* Modal 1: Registrar Pagamento */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] sm:max-h-[90vh] flex flex-col">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Registrar Pagamento (REQ 14)
+                  Registrar Pagamento
                 </h3>
                 <p className="text-xs text-slate-500">
                   Registre o valor, método, descontos e emita o recibo oficial.
                 </p>
               </div>
-              <button onClick={() => setIsNewModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">
+              <button type="button" onClick={() => setIsNewModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -573,9 +583,11 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow-sm"
+                  disabled={isSaving}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
-                  Registrar e Gerar Recibo
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Registrar e Gerar Recibo</span>
                 </button>
               </div>
             </form>

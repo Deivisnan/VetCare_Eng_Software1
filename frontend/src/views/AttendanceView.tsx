@@ -1,33 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Stethoscope,
   Activity,
-  Heart,
   Thermometer,
-  Weight,
   Syringe,
   FileText,
   Save,
-  CheckCircle,
   Plus,
   Trash2,
-  Printer,
   Calendar,
-  User,
   Dog,
-  AlertCircle
+  Loader2,
 } from 'lucide-react';
 import {
   Appointment,
   Animal,
   Tutor,
   Veterinarian,
-  ClinicalRecord,
-  VaccinationRecord,
-  Prescription,
-  PrescriptionItem
+  PrescriptionItem,
 } from '../types';
-import { StorageService } from '../services/storage';
+import { ApiService } from '../services/api';
+import { useFeedback } from '../components/FeedbackProvider';
 import { formatDate, calculateAge } from '../utils/formatters';
 
 interface AttendanceViewProps {
@@ -49,25 +42,27 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   vets,
   currentVetId,
   onFinishAttendance,
-  onSelectAppointmentToAttend
+  onSelectAppointmentToAttend,
 }) => {
-  // If no appointment is currently selected, show the attendance queue
+  const { notify } = useFeedback();
+  const [isSaving, setIsSaving] = useState(false);
+
   const pendingAppointments = appointments.filter(
-    a => a.status === 'Agendada' || a.status === 'Em Atendimento'
+    (a) => a.status === 'Agendada' || a.status === 'Em Atendimento'
   );
 
   const activeAnimal = currentAppointment
-    ? animals.find(a => a.id === currentAppointment.animalId)
+    ? animals.find((a) => a.id === currentAppointment.animalId)
     : null;
   const activeTutor = activeAnimal
-    ? tutors.find(t => t.id === activeAnimal.tutorId)
+    ? tutors.find((t) => t.id === activeAnimal.tutorId)
     : null;
-  const activeVet = vets.find(v => v.id === (currentAppointment?.vetId || currentVetId)) || vets[0];
+  const activeVet = vets.find((v) => v.id === (currentAppointment?.vetId || currentVetId)) || vets[0];
 
-  // Clinical Attendance Form State (REQ 10)
+  // Clinical Attendance Form State
   const [chiefComplaint, setChiefComplaint] = useState(currentAppointment?.reason || '');
   const [anamnesis, setAnamnesis] = useState('');
-  
+
   // Physical Exam
   const [temperatureC, setTemperatureC] = useState<string>('38.5');
   const [weightKg, setWeightKg] = useState<string>(activeAnimal ? String(activeAnimal.weightKg) : '10');
@@ -82,7 +77,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
   const [proceduresText, setProceduresText] = useState('Consulta clínica geral');
   const [clinicalConduct, setClinicalConduct] = useState('');
 
-  // Integrated Vaccine Form (REQ 12)
+  // Integrated Vaccine Form
   const [includeVaccine, setIncludeVaccine] = useState(false);
   const [vacName, setVacName] = useState('V10 Polivalente Canina');
   const [vacBatch, setVacBatch] = useState('LOTE-2026-');
@@ -92,7 +87,7 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     return nextYear.toISOString().split('T')[0];
   });
 
-  // Integrated Prescription (REQ 13)
+  // Integrated Prescription
   const [includePrescription, setIncludePrescription] = useState(false);
   const [prescriptionItems, setPrescriptionItems] = useState<PrescriptionItem[]>([
     {
@@ -102,10 +97,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
       route: 'Oral',
       frequency: 'A cada 12 horas',
       duration: 'Por 7 dias',
-      instructions: ''
-    }
+      instructions: '',
+    },
   ]);
   const [specialInstructions, setSpecialInstructions] = useState('');
+
+  useEffect(() => {
+    if (currentAppointment) {
+      setChiefComplaint(currentAppointment.reason || '');
+    }
+    if (activeAnimal) {
+      setWeightKg(String(activeAnimal.weightKg));
+    }
+  }, [currentAppointment, activeAnimal]);
 
   const handleAddMedication = () => {
     setPrescriptionItems([
@@ -117,128 +121,117 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         route: 'Oral',
         frequency: 'A cada 24 horas',
         duration: 'Por 5 dias',
-        instructions: ''
-      }
+        instructions: '',
+      },
     ]);
   };
 
   const handleRemoveMedication = (id: string) => {
     if (prescriptionItems.length === 1) return;
-    setPrescriptionItems(prescriptionItems.filter(item => item.id !== id));
+    setPrescriptionItems(prescriptionItems.filter((item) => item.id !== id));
   };
 
   const handleUpdateMedication = (id: string, field: keyof PrescriptionItem, val: string) => {
     setPrescriptionItems(
-      prescriptionItems.map(item => (item.id === id ? { ...item, [field]: val } : item))
+      prescriptionItems.map((item) => (item.id === id ? { ...item, [field]: val } : item))
     );
   };
 
-  // Submit / Finalize Attendance (REQ 10, REQ 11, REQ 12, REQ 13)
-  const handleSaveAttendance = (e: React.FormEvent) => {
+  const handleSaveAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeAnimal) return;
+    if (!activeAnimal || !activeVet) return;
     if (!diagnosis.trim()) {
-      alert('Informe o diagnóstico clínico ou hipótese diagnóstica.');
+      notify('warning', 'Diagnóstico obrigatório', 'Informe o diagnóstico clínico ou hipótese diagnóstica.');
       return;
     }
 
-    const recordId = `rec-${Date.now()}`;
-    const nowIso = new Date().toISOString();
+    setIsSaving(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const nowTime = new Date().toTimeString().slice(0, 5);
+      const validItems = prescriptionItems.filter((i) => i.medication.trim().length > 0);
+      const numericWeight = Number(weightKg);
 
-    // 1. Save Clinical Record (REQ 10 & REQ 11)
-    const newRecord: ClinicalRecord = {
-      id: recordId,
-      appointmentId: currentAppointment?.id,
-      animalId: activeAnimal.id,
-      vetId: activeVet.id,
-      date: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }),
-      chiefComplaint,
-      anamnesis,
-      physicalExam: {
-        temperatureC: Number(temperatureC) || undefined,
-        weightKg: Number(weightKg) || undefined,
-        heartRateBpm: Number(heartRateBpm) || undefined,
-        respiratoryRateRpm: Number(respiratoryRateRpm) || undefined,
-        mucosa,
-        hydration,
-        notes: physicalExamNotes
-      },
-      diagnosis,
-      proceduresDone: proceduresText.split('\n').filter(p => p.trim().length > 0),
-      clinicalConduct,
-      createdAt: nowIso
-    };
-    StorageService.saveClinicalRecord(newRecord);
-
-    // Update animal weight if updated
-    if (Number(weightKg) && Number(weightKg) !== activeAnimal.weightKg) {
-      StorageService.saveAnimal({
-        ...activeAnimal,
-        weightKg: Number(weightKg)
+      await ApiService.finalizeAttendance({
+        record: {
+          appointmentId: currentAppointment?.id,
+          animalId: activeAnimal.id,
+          vetId: activeVet.id,
+          date: `${todayStr} ${nowTime}`,
+          chiefComplaint: chiefComplaint.trim() || 'Atendimento clínico',
+          anamnesis: anamnesis.trim(),
+          physicalExam: {
+            temperatureC: Number(temperatureC) || undefined,
+            weightKg: numericWeight || undefined,
+            heartRateBpm: Number(heartRateBpm) || undefined,
+            respiratoryRateRpm: Number(respiratoryRateRpm) || undefined,
+            mucosa,
+            hydration,
+            notes: physicalExamNotes.trim() || undefined,
+          },
+          diagnosis: diagnosis.trim(),
+          proceduresDone: proceduresText
+            .split('\n')
+            .map((p) => p.trim())
+            .filter((p) => p.length > 0),
+          clinicalConduct: clinicalConduct.trim(),
+        },
+        vaccination:
+          includeVaccine && vacName.trim()
+            ? {
+                animalId: activeAnimal.id,
+                vaccineName: vacName.trim(),
+                batchNumber: vacBatch.trim() || 'S/L',
+                applicationDate: todayStr,
+                nextDoseDate: vacNextDoseDate,
+                vetId: activeVet.id,
+                status: 'Aplicada',
+                notes: `Aplicada durante atendimento clínico (${diagnosis.trim()})`,
+              }
+            : undefined,
+        prescription:
+          includePrescription && validItems.length > 0
+            ? {
+                animalId: activeAnimal.id,
+                vetId: activeVet.id,
+                date: todayStr,
+                items: validItems.map((item) => ({
+                  ...item,
+                  dosage: item.dosage.trim() || 'Conforme orientação',
+                  frequency: item.frequency.trim() || 'A cada 12 horas',
+                  duration: item.duration.trim() || 'Por 7 dias',
+                })),
+                specialInstructions: specialInstructions.trim() || undefined,
+              }
+            : undefined,
+        updateAnimalWeightKg: numericWeight > 0 && numericWeight !== activeAnimal.weightKg ? numericWeight : undefined,
       });
-    }
 
-    // 2. Register Vaccine if checked (REQ 12)
-    if (includeVaccine && vacName.trim()) {
-      const newVac: VaccinationRecord = {
-        id: `vac-${Date.now()}`,
-        animalId: activeAnimal.id,
-        vaccineName: vacName,
-        batchNumber: vacBatch || 'S/L',
-        applicationDate: new Date().toISOString().split('T')[0],
-        nextDoseDate: vacNextDoseDate,
-        vetId: activeVet.id,
-        status: 'Aplicada',
-        notes: `Aplicada durante atendimento clínico (${newRecord.diagnosis})`
-      };
-      StorageService.saveVaccination(newVac);
+      notify('success', 'Atendimento concluído', 'Prontuário clínico salvo com sucesso no PostgreSQL.');
+      onFinishAttendance();
+    } catch (err) {
+      notify('error', 'Erro ao finalizar atendimento', err instanceof Error ? err.message : 'Tente novamente.');
+    } finally {
+      setIsSaving(false);
     }
-
-    // 3. Issue Prescription if checked (REQ 13)
-    const validItems = prescriptionItems.filter(i => i.medication.trim().length > 0);
-    if (includePrescription && validItems.length > 0) {
-      const newPrescription: Prescription = {
-        id: `presc-${Date.now()}`,
-        clinicalRecordId: recordId,
-        animalId: activeAnimal.id,
-        vetId: activeVet.id,
-        date: new Date().toISOString().split('T')[0],
-        items: validItems,
-        specialInstructions,
-        createdAt: nowIso
-      };
-      StorageService.savePrescription(newPrescription);
-    }
-
-    // 4. Update appointment to 'Concluída'
-    if (currentAppointment) {
-      StorageService.saveAppointment({
-        ...currentAppointment,
-        status: 'Concluída'
-      });
-    }
-
-    alert('Atendimento clínico e prontuário registrados com sucesso!');
-    onFinishAttendance();
   };
 
-  // If no appointment is selected, render queue selector
   if (!currentAppointment || !activeAnimal) {
     return (
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Consultório Veterinário · Atendimento Clínico (REQ 10)
+            Consultório · Atendimento Clínico
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Selecione uma consulta agendada na fila de espera para iniciar o atendimento médico.
+            Selecione uma consulta agendada na fila de espera para iniciar o atendimento médico veterinário.
           </p>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900 mb-4 flex items-center gap-2">
             <Stethoscope className="w-5 h-5 text-emerald-600" />
-            <span>Fila de Espera / Consultas Agendadas para Atendimento</span>
+            <span>Fila de Espera / Consultas para Atendimento</span>
           </h2>
 
           {pendingAppointments.length === 0 ? (
@@ -249,35 +242,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {pendingAppointments.map(apt => {
-                const anim = animals.find(a => a.id === apt.animalId);
-                const tut = tutors.find(t => t.id === apt.tutorId);
-                const vet = vets.find(v => v.id === apt.vetId);
+              {pendingAppointments.map((apt) => {
+                const anim = animals.find((a) => a.id === apt.animalId);
+                const tut = tutors.find((t) => t.id === apt.tutorId);
+                const vet = vets.find((v) => v.id === apt.vetId);
 
                 return (
                   <div
                     key={apt.id}
-                    className="p-4 rounded-xl border border-slate-200 hover:border-emerald-500 bg-white hover:bg-emerald-50/20 transition-all flex flex-col justify-between space-y-3"
+                    className="p-4 rounded-2xl border border-slate-200 hover:border-emerald-500 bg-white hover:bg-emerald-50/20 transition-all flex flex-col justify-between space-y-3"
                   >
                     <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-base text-slate-900">{anim?.name}</span>
-                        <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                          {formatDate(apt.date)} às {apt.time}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-base text-slate-900 truncate">{anim?.name}</span>
+                        <span className="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 shrink-0">
+                          {formatDate(apt.date)} · {apt.time}
                         </span>
                       </div>
 
-                      <div className="text-xs text-slate-500 mt-1 space-y-0.5">
-                        <p>Espécie / Raça: <strong className="text-slate-700">{anim?.species} · {anim?.breed}</strong></p>
-                        <p>Tutor: <strong className="text-slate-700">{tut?.name}</strong> ({tut?.phone})</p>
-                        <p>Veterinário: <strong className="text-emerald-800">{vet?.name}</strong></p>
-                        <p className="text-slate-600 mt-1">Queixa: <em>{apt.reason}</em></p>
+                      <div className="text-xs text-slate-500 mt-1.5 space-y-0.5">
+                        <p>
+                          Espécie / Raça: <strong className="text-slate-700">{anim?.species} · {anim?.breed}</strong>
+                        </p>
+                        <p>
+                          Tutor: <strong className="text-slate-700">{tut?.name}</strong> ({tut?.phone})
+                        </p>
+                        <p>
+                          Veterinário: <strong className="text-emerald-800">{vet?.name}</strong>
+                        </p>
+                        <p className="text-slate-600 mt-1">
+                          Queixa: <em>{apt.reason}</em>
+                        </p>
                       </div>
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => onSelectAppointmentToAttend(apt)}
-                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                     >
                       <Stethoscope className="w-4 h-4" />
                       <span>Iniciar Atendimento Clínico</span>
@@ -292,26 +294,22 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
     );
   }
 
-  // Active attendance session UI
   return (
     <div className="space-y-6">
-      {/* Patient Header Banner */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="w-14 h-14 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xl shrink-0">
-            <Dog className="w-8 h-8 text-emerald-700" />
+      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-start gap-4 min-w-0">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+            <Dog className="w-7 h-7" />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                {activeAnimal.name}
-              </h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{activeAnimal.name}</h1>
               <span className="text-xs text-slate-500 font-medium">
                 ({activeAnimal.species} · {activeAnimal.breed} · {activeAnimal.sex})
               </span>
-              <span className="text-xs bg-emerald-50 text-emerald-800 font-semibold px-2 py-0.5 rounded border border-emerald-200">
-                Em Atendimento Clínico (REQ 10)
+              <span className="text-xs bg-emerald-50 text-emerald-800 font-semibold px-2.5 py-0.5 rounded-full border border-emerald-200">
+                Em Atendimento Clínico
               </span>
             </div>
 
@@ -320,11 +318,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               <span>·</span>
               <span>Tutor: <strong>{activeTutor?.name}</strong> ({activeTutor?.phone})</span>
               <span>·</span>
-              <span>Veterinário Responsável: <strong className="text-emerald-800">{activeVet.name} ({activeVet.crmv})</strong></span>
+              <span>Veterinário: <strong className="text-emerald-800">{activeVet?.name} ({activeVet?.crmv})</strong></span>
               {activeAnimal.allergies && (
                 <>
                   <span>·</span>
-                  <span className="text-rose-700 font-medium">Alergias: {activeAnimal.allergies}</span>
+                  <span className="text-rose-700 font-semibold">Alergias: {activeAnimal.allergies}</span>
                 </>
               )}
             </div>
@@ -332,19 +330,19 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={onFinishAttendance}
-          className="text-xs text-slate-500 hover:text-slate-800 border border-slate-200 px-3 py-1.5 rounded-lg self-start md:self-center"
+          className="text-xs text-slate-600 hover:text-slate-900 border border-slate-200 px-3.5 py-2 rounded-xl self-start md:self-center font-semibold cursor-pointer shrink-0"
         >
           Voltar para Fila
         </button>
       </div>
 
       <form onSubmit={handleSaveAttendance} className="space-y-6">
-        {/* Section 1: Anamnese & Queixa */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
             <Activity className="w-4 h-4 text-emerald-600" />
-            <span>1. Anamnese & Histórico da Queixa Principal</span>
+            <span>1. Anamnese & Queixa Principal</span>
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -356,47 +354,44 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 type="text"
                 required
                 value={chiefComplaint}
-                onChange={e => setChiefComplaint(e.target.value)}
-                placeholder="Ex: Claudicação intermitente na pata direita há 3 dias..."
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                onChange={(e) => setChiefComplaint(e.target.value)}
+                placeholder="Ex: Claudicação intermitente há 3 dias..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl"
               />
             </div>
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Anamnese Geral (Apetite, Água, Fezes, Urina, Comportamento)
+                Anamnese Geral (Apetite, Hidratação, Fezes, Urina, Comportamento)
               </label>
               <textarea
                 rows={2}
                 value={anamnesis}
-                onChange={e => setAnamnesis(e.target.value)}
-                placeholder="Ex: Animal ativo, alimentação normal, sem vômito ou tosse..."
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                onChange={(e) => setAnamnesis(e.target.value)}
+                placeholder="Descreva o histórico clínico relatado..."
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl resize-none"
               />
             </div>
           </div>
         </div>
 
-        {/* Section 2: Exame Físico & Parâmetros Vitais */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
             <Thermometer className="w-4 h-4 text-emerald-600" />
             <span>2. Exame Físico & Parâmetros Vitais</span>
           </h2>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Temperatura (°C)</label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.1"
-                  value={temperatureC}
-                  onChange={e => setTemperatureC(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
-                />
-              </div>
-              <span className="text-[10px] text-slate-400">Normal: 38.0 - 39.2°C</span>
+              <input
+                type="number"
+                step="0.1"
+                value={temperatureC}
+                onChange={(e) => setTemperatureC(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+              />
+              <span className="text-[10px] text-slate-400">Ref: 38.0 - 39.2°C</span>
             </div>
 
             <div>
@@ -405,40 +400,40 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 type="number"
                 step="0.01"
                 value={weightKg}
-                onChange={e => setWeightKg(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                onChange={(e) => setWeightKg(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
               />
-              <span className="text-[10px] text-slate-400">Atualiza cadastro</span>
+              <span className="text-[10px] text-slate-400">Atualiza ficha</span>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Freq. Cardíaca (BPM)</label>
+              <label className="block font-semibold text-slate-700 mb-1">Freq. Cardíaca</label>
               <input
                 type="number"
                 value={heartRateBpm}
-                onChange={e => setHeartRateBpm(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                onChange={(e) => setHeartRateBpm(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
               />
-              <span className="text-[10px] text-slate-400">Normal: 70 - 140 bpm</span>
+              <span className="text-[10px] text-slate-400">BPM (70 - 140)</span>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Freq. Resp. (RPM)</label>
+              <label className="block font-semibold text-slate-700 mb-1">Freq. Resp.</label>
               <input
                 type="number"
                 value={respiratoryRateRpm}
-                onChange={e => setRespiratoryRateRpm(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                onChange={(e) => setRespiratoryRateRpm(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
               />
-              <span className="text-[10px] text-slate-400">Normal: 18 - 34 rpm</span>
+              <span className="text-[10px] text-slate-400">RPM (18 - 34)</span>
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Coloração Mucosas</label>
+              <label className="block font-semibold text-slate-700 mb-1">Mucosas</label>
               <select
                 value={mucosa}
-                onChange={e => setMucosa(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                onChange={(e) => setMucosa(e.target.value as typeof mucosa)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
               >
                 <option value="Normocoradas">Normocoradas</option>
                 <option value="Pálidas">Pálidas</option>
@@ -449,11 +444,11 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Nível de Hidratação</label>
+              <label className="block font-semibold text-slate-700 mb-1">Hidratação</label>
               <select
                 value={hydration}
-                onChange={e => setHydration(e.target.value as any)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                onChange={(e) => setHydration(e.target.value as typeof hydration)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white"
               >
                 <option value="Normal">Normal</option>
                 <option value="Desidratado leve (5%)">Leve (5%)</option>
@@ -463,25 +458,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             </div>
           </div>
 
-          <div className="text-xs pt-2">
+          <div className="text-xs pt-1">
             <label className="block font-semibold text-slate-700 mb-1">
-              Achados do Exame Físico (Ausculta, Palpação abdominal, Linfonodos, Pele)
+              Achados do Exame Físico (Ausculta, Palpação, Linfonodos, Pele)
             </label>
             <textarea
               rows={2}
               value={physicalExamNotes}
-              onChange={e => setPhysicalExamNotes(e.target.value)}
-              placeholder="Ex: Ausculta pulmonar limpa bilateralmente. Abdômen flácido e indolor à palpação profunda..."
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              onChange={(e) => setPhysicalExamNotes(e.target.value)}
+              placeholder="Descreva os achados clínicos relevantes..."
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl resize-none"
             />
           </div>
         </div>
 
-        {/* Section 3: Diagnóstico, Procedimentos e Conduta */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3">
             <Stethoscope className="w-4 h-4 text-emerald-600" />
-            <span>3. Diagnóstico Clínico & Conduta Terapêutica (REQ 10, REQ 11)</span>
+            <span>3. Diagnóstico Clínico & Conduta Terapêutica</span>
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -493,9 +487,9 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
                 type="text"
                 required
                 value={diagnosis}
-                onChange={e => setDiagnosis(e.target.value)}
-                placeholder="Ex: Gastroenterite aguda transitória responsiva a dieta leve"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                onChange={(e) => setDiagnosis(e.target.value)}
+                placeholder="Ex: Gastroenterite aguda transitória"
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl"
               />
             </div>
 
@@ -506,9 +500,8 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               <textarea
                 rows={2}
                 value={proceduresText}
-                onChange={e => setProceduresText(e.target.value)}
-                placeholder="Ex: Coleta de sangue para hemograma&#10;Administração de antiemético injetável"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                onChange={(e) => setProceduresText(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-xl resize-none"
               />
             </div>
           </div>
@@ -520,27 +513,24 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             <textarea
               rows={2}
               value={clinicalConduct}
-              onChange={e => setClinicalConduct(e.target.value)}
-              placeholder="Ex: Repouso domiciliar, fornecer água fresca em pequenas porções fracionadas. Retorno em 7 dias se os sintomas persistirem."
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+              onChange={(e) => setClinicalConduct(e.target.value)}
+              placeholder="Descreva orientações domiciliares e previsão de retorno..."
+              className="w-full px-3 py-2 border border-slate-300 rounded-xl resize-none"
             />
           </div>
         </div>
 
-        {/* Section 4: Registro de Vacinação Aplicada na Consulta (REQ 12) */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <Syringe className="w-4 h-4 text-emerald-600" />
-              <span className="text-sm font-bold text-slate-900">
-                Registrar Vacinação Aplicada (REQ 12)
-              </span>
+              <span className="text-sm font-bold text-slate-900">Registrar Vacinação Aplicada</span>
             </div>
             <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
               <input
                 type="checkbox"
                 checked={includeVaccine}
-                onChange={e => setIncludeVaccine(e.target.checked)}
+                onChange={(e) => setIncludeVaccine(e.target.checked)}
                 className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
               />
               <span>Aplicar vacina neste atendimento</span>
@@ -550,54 +540,47 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
           {includeVaccine && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-2">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Nome/Tipo da Vacina *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Vacina *</label>
                 <input
                   type="text"
                   value={vacName}
-                  onChange={e => setVacName(e.target.value)}
-                  placeholder="Ex: V10 Polivalente Canina"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  onChange={(e) => setVacName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Lote / Fabricante</label>
+                <label className="block font-semibold text-slate-700 mb-1">Lote</label>
                 <input
                   type="text"
                   value={vacBatch}
-                  onChange={e => setVacBatch(e.target.value)}
-                  placeholder="Ex: LOTE-8901 - Zoetis"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  onChange={(e) => setVacBatch(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Previsão Próxima Dose (Reforço) *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Próxima Dose *</label>
                 <input
                   type="date"
                   value={vacNextDoseDate}
-                  onChange={e => setVacNextDoseDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  onChange={(e) => setVacNextDoseDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
                 />
               </div>
             </div>
           )}
         </div>
 
-        {/* Section 5: Emitir Prescrição Médica (REQ 13) */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <FileText className="w-4 h-4 text-emerald-600" />
-              <span className="text-sm font-bold text-slate-900">
-                Emitir Receita & Prescrição Médica (REQ 13)
-              </span>
+              <span className="text-sm font-bold text-slate-900">Emitir Receita & Prescrição Médica</span>
             </div>
             <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
               <input
                 type="checkbox"
                 checked={includePrescription}
-                onChange={e => setIncludePrescription(e.target.checked)}
+                onChange={(e) => setIncludePrescription(e.target.checked)}
                 className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
               />
               <span>Incluir receita de medicamentos</span>
@@ -608,14 +591,14 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
             <div className="space-y-4 pt-1">
               <div className="space-y-3">
                 {prescriptionItems.map((item, index) => (
-                  <div key={item.id} className="p-3 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2 text-xs">
+                  <div key={item.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-slate-800">Medicamento #{index + 1}</span>
                       {prescriptionItems.length > 1 && (
                         <button
                           type="button"
                           onClick={() => handleRemoveMedication(item.id)}
-                          className="text-rose-500 hover:text-rose-700 p-1"
+                          className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
                           title="Remover item"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -625,64 +608,76 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                       <div className="sm:col-span-2">
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Nome do Medicamento *</label>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Medicamento *</label>
                         <input
                           type="text"
                           value={item.medication}
-                          onChange={e => handleUpdateMedication(item.id, 'medication', e.target.value)}
+                          onChange={(e) => handleUpdateMedication(item.id, 'medication', e.target.value)}
                           placeholder="Ex: Amoxicilina + Clavulanato 250mg"
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Dosagem / Qtd</label>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Dosagem</label>
                         <input
                           type="text"
                           value={item.dosage}
-                          onChange={e => handleUpdateMedication(item.id, 'dosage', e.target.value)}
+                          onChange={(e) => handleUpdateMedication(item.id, 'dosage', e.target.value)}
                           placeholder="Ex: 1 comprimido"
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Via de Adm.</label>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Via</label>
                         <select
                           value={item.route}
-                          onChange={e => handleUpdateMedication(item.id, 'route', e.target.value)}
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                          onChange={(e) => handleUpdateMedication(item.id, 'route', e.target.value)}
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
                         >
                           <option value="Oral">Oral</option>
                           <option value="Tópica">Tópica</option>
                           <option value="Subcutânea">Subcutânea</option>
                           <option value="Intramuscular">Intramuscular</option>
+                          <option value="Intravenosa">Intravenosa</option>
                           <option value="Oftálmica">Oftálmica</option>
                           <option value="Otológica">Otológica</option>
                         </select>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Frequência e Duração</label>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Frequência</label>
                         <input
                           type="text"
                           value={item.frequency}
-                          onChange={e => handleUpdateMedication(item.id, 'frequency', e.target.value)}
-                          placeholder="Ex: A cada 12 horas por 7 dias"
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                          onChange={(e) => handleUpdateMedication(item.id, 'frequency', e.target.value)}
+                          placeholder="Ex: A cada 12 horas"
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Instruções Adicionais</label>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Duração</label>
+                        <input
+                          type="text"
+                          value={item.duration}
+                          onChange={(e) => handleUpdateMedication(item.id, 'duration', e.target.value)}
+                          placeholder="Ex: Por 7 dias"
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Instruções</label>
                         <input
                           type="text"
                           value={item.instructions || ''}
-                          onChange={e => handleUpdateMedication(item.id, 'instructions', e.target.value)}
-                          placeholder="Ex: Administrar sempre junto à alimentação"
-                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+                          onChange={(e) => handleUpdateMedication(item.id, 'instructions', e.target.value)}
+                          placeholder="Ex: Junto à refeição"
+                          className="w-full px-2.5 py-2 border border-slate-300 rounded-lg bg-white"
                         />
                       </div>
                     </div>
@@ -693,44 +688,42 @@ export const AttendanceView: React.FC<AttendanceViewProps> = ({
               <button
                 type="button"
                 onClick={handleAddMedication}
-                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+                className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>+ Adicionar Outro Medicamento</span>
+                <span>Adicionar outro medicamento</span>
               </button>
 
-              <div className="text-xs pt-2">
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Orientações Especiais da Prescrição
-                </label>
+              <div className="text-xs pt-1">
+                <label className="block font-semibold text-slate-700 mb-1">Orientações Especiais</label>
                 <textarea
                   rows={2}
                   value={specialInstructions}
-                  onChange={e => setSpecialInstructions(e.target.value)}
-                  placeholder="Ex: Oferecer água fresca à vontade. Manter o animal em repouso nos horários mais quentes."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  onChange={(e) => setSpecialInstructions(e.target.value)}
+                  placeholder="Recomendações complementares da receita..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl resize-none"
                 />
               </div>
             </div>
           )}
         </div>
 
-        {/* Action Buttons Footer */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-4 border-t border-slate-200">
           <button
             type="button"
             onClick={onFinishAttendance}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+            className="px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            Cancelar / Sair Sem Salvar
+            Cancelar / Sair
           </button>
 
           <button
             type="submit"
-            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm flex items-center gap-2 transition-colors"
+            disabled={isSaving}
+            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold rounded-xl shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            <Save className="w-4 h-4" />
-            <span>Finalizar Atendimento & Salvar Prontuário (REQ 10, REQ 11)</span>
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>Finalizar Atendimento & Salvar Prontuário</span>
           </button>
         </div>
       </form>

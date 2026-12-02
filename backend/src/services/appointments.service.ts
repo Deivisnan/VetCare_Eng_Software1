@@ -1,70 +1,96 @@
-import { dataRepository } from '../repositories/data.repository.js';
+import crypto from 'crypto';
+import { z } from 'zod';
+import { AppError } from '../errors/AppError.js';
+import { appointmentsRepository } from '../repositories/appointments.repository.js';
 import { Appointment, AppointmentStatus } from '../types/index.js';
 
+const appointmentSchema = z.object({
+  animalId: z.string().trim().min(1, 'Selecione o paciente.'),
+  tutorId: z.string().trim().min(1, 'Selecione o tutor.'),
+  vetId: z.string().trim().min(1, 'Selecione o médico veterinário.'),
+  date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data no formato YYYY-MM-DD.'),
+  time: z.string().trim().regex(/^\d{2}:\d{2}$/, 'Informe o horário no formato HH:mm.'),
+  durationMinutes: z.coerce.number().int().min(10).max(480).default(30),
+  type: z.enum(['Rotina', 'Emergência', 'Retorno', 'Especialista', 'Cirurgia', 'Vacinação']).default('Rotina'),
+  status: z.enum(['Agendada', 'Em Atendimento', 'Concluída', 'Cancelada']).default('Agendada'),
+  reason: z.string().trim().default('Consulta clínica'),
+  cost: z.coerce.number().min(0).default(180),
+  notes: z.string().trim().optional(),
+});
+
+const cancelSchema = z.object({
+  reason: z.string().trim().min(5, 'A justificativa do cancelamento é obrigatória (mínimo de 5 caracteres).'),
+});
+
 export class AppointmentsService {
-  getAll(filters?: { date?: string; vetId?: string; status?: AppointmentStatus }): Appointment[] {
-    let appointments = dataRepository.getAppointments();
-    if (filters?.date) {
-      appointments = appointments.filter(a => a.date === filters.date);
-    }
-    if (filters?.vetId) {
-      appointments = appointments.filter(a => a.vetId === filters.vetId);
-    }
-    if (filters?.status) {
-      appointments = appointments.filter(a => a.status === filters.status);
-    }
-    return appointments.sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+  async getAll(filters?: { date?: string; vetId?: string; status?: AppointmentStatus }): Promise<Appointment[]> {
+    return appointmentsRepository.findAll(filters);
   }
 
-  getById(id: string): Appointment | undefined {
-    return dataRepository.getAppointmentById(id);
+  async getById(id: string): Promise<Appointment> {
+    const apt = await appointmentsRepository.findById(id);
+    if (!apt) {
+      throw new AppError('Agendamento não encontrado.', 404, 'NOT_FOUND');
+    }
+    return apt;
   }
 
-  create(data: Omit<Appointment, 'id' | 'createdAt'>): Appointment {
-    if (!data.date || !data.time || !data.animalId || !data.vetId) {
-      throw new Error('Data, horário, paciente e veterinário são obrigatórios.');
+  async create(payload: unknown): Promise<Appointment> {
+    const data = appointmentSchema.parse(payload);
+
+    // Prevent double-booking for the same veterinarian at the same date and time
+    const conflict = await appointmentsRepository.hasConflict(data.vetId, data.date, data.time);
+    if (conflict && data.type !== 'Emergência') {
+      throw new AppError(
+        'O médico veterinário selecionado já possui uma consulta agendada neste mesmo dia e horário.',
+        409,
+        'APPOINTMENT_CONFLICT'
+      );
     }
+
     const newAppointment: Appointment = {
+      id: `apt-${crypto.randomUUID().slice(0, 8)}`,
       ...data,
-      id: `apt-${Date.now()}`,
-      status: data.status || 'Agendada',
-      cost: data.cost ?? 150.0,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
-    return dataRepository.saveAppointment(newAppointment);
+    return appointmentsRepository.create(newAppointment);
   }
 
-  update(id: string, data: Partial<Appointment>): Appointment {
-    const existing = dataRepository.getAppointmentById(id);
+  async update(id: string, payload: unknown): Promise<Appointment> {
+    const data = appointmentSchema.partial().parse(payload);
+    const updated = await appointmentsRepository.update(id, data);
+    if (!updated) {
+      throw new AppError('Agendamento não encontrado.', 404, 'NOT_FOUND');
+    }
+    return updated;
+  }
+
+  async cancel(id: string, payload: unknown): Promise<Appointment> {
+    const { reason } = cancelSchema.parse(payload);
+    const existing = await appointmentsRepository.findById(id);
     if (!existing) {
-      throw new Error(`Consulta com ID ${id} não encontrada.`);
+      throw new AppError('Agendamento não encontrado.', 404, 'NOT_FOUND');
     }
-    const updated: Appointment = {
-      ...existing,
-      ...data,
-      id
-    };
-    return dataRepository.saveAppointment(updated);
+    if (existing.status === 'Concluída') {
+      throw new AppError('Não é possível cancelar uma consulta já concluída.', 400, 'ALREADY_COMPLETED');
+    }
+
+    const updated = await appointmentsRepository.update(id, {
+      status: 'Cancelada',
+      cancellationReason: reason,
+    });
+    if (!updated) {
+      throw new AppError('Erro ao cancelar consulta.', 500, 'CANCEL_FAILED');
+    }
+    return updated;
   }
 
-  // REQ 08: Cancelamento com Justificativa Obrigatória
-  cancel(id: string, reason: string): Appointment {
-    if (!reason || reason.trim().length < 5) {
-      throw new Error('A justificativa do cancelamento é obrigatória e deve ter no mínimo 5 caracteres (REQ 08).');
+  async delete(id: string): Promise<void> {
+    const deleted = await appointmentsRepository.delete(id);
+    if (!deleted) {
+      throw new AppError('Agendamento não encontrado.', 404, 'NOT_FOUND');
     }
-    const appointment = dataRepository.getAppointmentById(id);
-    if (!appointment) {
-      throw new Error(`Consulta com ID ${id} não encontrada.`);
-    }
-    appointment.status = 'Cancelada';
-    appointment.cancellationReason = reason.trim();
-    return dataRepository.saveAppointment(appointment);
-  }
-
-  delete(id: string): boolean {
-    return dataRepository.deleteAppointment(id);
   }
 }
 
 export const appointmentsService = new AppointmentsService();
-

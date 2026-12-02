@@ -1,24 +1,23 @@
-import React from 'react';
-import { 
-  User, 
-  Stethoscope, 
-  LogOut, 
-  Bell, 
-  Shield, 
-  UserCheck, 
+import React, { useEffect, useRef } from 'react';
+import {
+  Stethoscope,
+  LogOut,
+  Shield,
+  UserCheck,
   HeartHandshake,
-  Download,
-  RotateCcw,
-  Type
+  RefreshCw,
+  Type,
+  Database,
 } from 'lucide-react';
-import { User as UserType } from '../types';
-import { StorageService } from '../services/storage';
+import { ClinicConfig, User as UserType } from '../types';
 
 interface NavbarProps {
   currentUser: UserType;
+  clinicConfig: ClinicConfig | null;
   onLogout: () => void;
-  onSwitchUser: (user: UserType) => void;
-  allUsers: UserType[];
+  onRefreshData: () => void;
+  isSyncing: boolean;
+  dbOnline: boolean;
   pendingVaccineCount: number;
   todayAppointmentCount: number;
   isEasyMode: boolean;
@@ -27,16 +26,35 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
+  clinicConfig,
   onLogout,
-  onSwitchUser,
-  allUsers,
+  onRefreshData,
+  isSyncing,
+  dbOnline,
   pendingVaccineCount,
   todayAppointmentCount,
   isEasyMode,
-  onToggleEasyMode
+  onToggleEasyMode,
 }) => {
   const [showUserMenu, setShowUserMenu] = React.useState(false);
-  const config = StorageService.getConfig();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowUserMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
 
   const getRoleBadge = (role: string) => {
     switch (role) {
@@ -53,77 +71,103 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const roleInfo = getRoleBadge(currentUser.role);
   const RoleIcon = roleInfo.icon;
+  const clinicShortName = clinicConfig?.clinicName
+    ? clinicConfig.clinicName.replace(/^VetCare\s*/i, '')
+    : 'Centro Clínico Veterinário';
 
   return (
-    <header className="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between no-print">
-      {/* Zone 1: Single text element wordmark */}
-      <div className="flex items-center gap-3">
-        <a href="#dashboard" className="flex items-center gap-2 group">
-          <div className="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center text-white shadow-sm group-hover:bg-emerald-700 transition-colors">
-            <Stethoscope className="w-5 h-5" />
-          </div>
-          <span className="text-xl font-bold tracking-tight text-slate-900">
+    <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-3 sm:px-5 md:px-7 flex items-center justify-between gap-2 no-print">
+      {/* Brand Wordmark */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 flex items-center justify-center text-white shadow-sm shrink-0">
+          <Stethoscope className="w-5 h-5" />
+        </div>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 shrink-0">
             VetCare
           </span>
-        </a>
-        <span className="hidden sm:inline text-xs text-slate-400 font-medium border-l border-slate-200 pl-3">
-          {config.clinicName.replace('VetCare ', '')}
-        </span>
+          <span className="hidden lg:inline text-xs text-slate-400 font-medium border-l border-slate-200 pl-2.5 truncate max-w-[240px]">
+            {clinicShortName}
+          </span>
+        </div>
       </div>
 
-      {/* Zone 2: Navigation contextual reminders */}
-      <div className="hidden lg:flex items-center gap-4 text-xs text-slate-500">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span>{todayAppointmentCount} {todayAppointmentCount === 1 ? 'consulta hoje' : 'consultas hoje'}</span>
+      {/* Live Clinical Context Strip */}
+      <div className="hidden xl:flex items-center gap-3.5 text-xs text-slate-600 bg-slate-50 border border-slate-200/70 rounded-full px-4 py-1.5">
+        <div className="flex items-center gap-1.5 font-medium">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span>
+            {todayAppointmentCount} {todayAppointmentCount === 1 ? 'consulta hoje' : 'consultas hoje'}
+          </span>
         </div>
         <span aria-hidden="true" className="text-slate-300">·</span>
-        <div className="flex items-center gap-1.5">
-          <span className={`w-2 h-2 rounded-full ${pendingVaccineCount > 0 ? 'bg-amber-500' : 'bg-slate-300'}`}></span>
-          <span>{pendingVaccineCount} {pendingVaccineCount === 1 ? 'vacina pendente' : 'vacinas pendentes'}</span>
+        <div className="flex items-center gap-1.5 font-medium">
+          <span className={`w-2 h-2 rounded-full ${pendingVaccineCount > 0 ? 'bg-amber-500' : 'bg-slate-300'}`} />
+          <span>
+            {pendingVaccineCount} {pendingVaccineCount === 1 ? 'vacina pendente' : 'vacinas pendentes'}
+          </span>
         </div>
         <span aria-hidden="true" className="text-slate-300">·</span>
-        <span>Resp. Técnica: {config.technicalResponsible.name}</span>
+        <div
+          className="flex items-center gap-1.5 font-medium"
+          title={dbOnline ? 'Banco de dados PostgreSQL conectado' : 'Reconectando ao banco de dados'}
+        >
+          <Database className={`w-3.5 h-3.5 ${dbOnline ? 'text-emerald-600' : 'text-rose-500'}`} />
+          <span className={dbOnline ? 'text-emerald-700' : 'text-rose-600'}>
+            {dbOnline ? 'PostgreSQL Online' : 'Offline'}
+          </span>
+        </div>
       </div>
 
-      {/* Zone 3: 1-2 primary actions and user profile */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Accessibility / Easy Read Toggle (A+) */}
+      {/* Right Actions & Profile */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Sync Button */}
         <button
+          type="button"
+          onClick={onRefreshData}
+          disabled={isSyncing}
+          title="Sincronizar dados com o servidor"
+          aria-label="Sincronizar dados"
+          className="p-2 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-xl transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin text-emerald-600' : ''}`} />
+        </button>
+
+        {/* Accessibility / Easy Read Toggle */}
+        <button
+          type="button"
           onClick={onToggleEasyMode}
-          title={isEasyMode ? "Voltar ao texto padrão" : "Ativar Modo Leitura Fácil (Texto e botões maiores)"}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-all min-h-[44px] cursor-pointer ${
-            isEasyMode 
-              ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' 
+          title={isEasyMode ? 'Voltar ao tamanho padrão' : 'Ativar Modo Leitura Fácil (texto e botões maiores)'}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all min-h-[40px] cursor-pointer ${
+            isEasyMode
+              ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm'
               : 'bg-emerald-50/70 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
           }`}
         >
           <Type className="w-4 h-4 shrink-0" />
-          <span className="hidden sm:inline">{isEasyMode ? 'Texto Grande: ON' : 'Texto Maior (A+)'}</span>
+          <span className="hidden sm:inline">{isEasyMode ? 'Leitura Fácil: ON' : 'Texto Maior (A+)'}</span>
           <span className="sm:hidden">{isEasyMode ? 'A++' : 'A+'}</span>
         </button>
 
-        {/* Backup / Export quick tool */}
-        <button
-          onClick={() => StorageService.exportBackup()}
-          title="Exportar backup completo de dados (JSON)"
-          className="hidden sm:flex p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors min-h-[44px] min-w-[44px] items-center justify-center"
-        >
-          <Download className="w-4 h-4" />
-        </button>
-
-        {/* User profile & Fast switcher */}
-        <div className="relative">
+        {/* Authenticated User Profile Menu */}
+        <div className="relative" ref={menuRef}>
           <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
-            aria-label="Menu do usuário e perfil"
-            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200 min-h-[44px]"
+            type="button"
+            onClick={() => setShowUserMenu((prev) => !prev)}
+            aria-expanded={showUserMenu}
+            aria-label="Menu da conta"
+            className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200 min-h-[40px] cursor-pointer"
           >
             <div className="w-8 h-8 rounded-full bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
-              {currentUser.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
+              {currentUser.name
+                .split(' ')
+                .filter(Boolean)
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join('')}
             </div>
             <div className="hidden md:block text-left">
-              <div className="text-xs font-semibold text-slate-900 leading-tight truncate max-w-[130px]">
+              <div className="text-xs font-semibold text-slate-900 leading-tight truncate max-w-[145px]">
                 {currentUser.name}
               </div>
               <div className="text-[10px] text-slate-500 flex items-center gap-1">
@@ -134,73 +178,41 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg border border-slate-200 py-2 z-50 text-xs">
-              <div className="px-4 py-2 border-b border-slate-100">
-                <p className="font-semibold text-slate-900 text-sm">{currentUser.name}</p>
-                <p className="text-slate-500">{currentUser.email}</p>
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 text-xs">
+              <div className="px-4 py-3 border-b border-slate-100 space-y-1">
+                <p className="font-bold text-slate-900 text-sm leading-tight">{currentUser.name}</p>
+                <p className="text-slate-500 truncate">{currentUser.email}</p>
                 {currentUser.crmv && (
-                  <p className="text-emerald-700 font-mono mt-0.5 text-[11px]">{currentUser.crmv}</p>
+                  <p className="text-emerald-700 font-mono text-[11px] font-semibold">{currentUser.crmv}</p>
                 )}
-                <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium border border-slate-200 bg-slate-50 text-slate-700">
-                  <RoleIcon className="w-3 h-3" />
-                  Perfil: {roleInfo.label}
-                </div>
-              </div>
-
-              {/* Fast role switcher for instant preview of RBAC rules */}
-              <div className="px-4 py-2 border-b border-slate-100">
-                <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider mb-1.5">
-                  Alternar Usuário (Teste de Perfis)
-                </p>
-                <div className="space-y-1">
-                  {allUsers.map(user => (
-                    <button
-                      key={user.id}
-                      onClick={() => {
-                        onSwitchUser(user);
-                        setShowUserMenu(false);
-                      }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between transition-colors ${
-                        user.id === currentUser.id ? 'bg-emerald-50 text-emerald-900 font-semibold' : 'text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="truncate">
-                        <div className="truncate">{user.name}</div>
-                        <div className="text-[10px] text-slate-400 capitalize">{user.role}</div>
-                      </div>
-                      {user.id === currentUser.id && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reset seed data button */}
-              <div className="px-4 py-2 border-b border-slate-100">
-                <button
-                  onClick={() => {
-                    if (window.confirm('Deseja restaurar os dados originais de demonstração da clínica?')) {
-                      StorageService.resetAll();
-                    }
-                  }}
-                  className="w-full text-left py-1 text-slate-600 hover:text-slate-900 flex items-center gap-2"
+                <div
+                  className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${roleInfo.style}`}
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Restaurar Dados Iniciais</span>
-                </button>
+                  <RoleIcon className="w-3 h-3" />
+                  <span>Perfil: {roleInfo.label}</span>
+                </div>
               </div>
 
-              <div className="px-2 pt-1">
+              {clinicConfig?.technicalResponsible && (
+                <div className="px-4 py-2.5 border-b border-slate-100 text-[11px] text-slate-500">
+                  <span className="block font-semibold text-slate-700">Responsável Técnica</span>
+                  <span>
+                    {clinicConfig.technicalResponsible.name} · {clinicConfig.technicalResponsible.crmv}
+                  </span>
+                </div>
+              )}
+
+              <div className="px-2 pt-1.5">
                 <button
+                  type="button"
                   onClick={() => {
                     setShowUserMenu(false);
                     onLogout();
                   }}
-                  className="w-full text-left px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-2 font-medium"
+                  className="w-full text-left px-3 py-2.5 text-rose-600 hover:bg-rose-50 rounded-xl flex items-center gap-2 font-semibold transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sair do Sistema</span>
+                  <LogOut className="w-4 h-4" />
+                  <span>Encerrar Sessão</span>
                 </button>
               </div>
             </div>

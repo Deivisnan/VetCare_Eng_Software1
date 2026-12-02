@@ -12,6 +12,10 @@ export interface User {
   createdAt: string;
 }
 
+export interface UserWithPassword extends User {
+  passwordHash: string;
+}
+
 export interface Tutor {
   id: string;
   name: string;
@@ -64,18 +68,18 @@ export interface Veterinarian {
   active: boolean;
 }
 
-export type AppointmentType = 
-  | 'Rotina' 
-  | 'Emergência' 
-  | 'Retorno' 
-  | 'Especialista' 
-  | 'Cirurgia' 
+export type AppointmentType =
+  | 'Rotina'
+  | 'Emergência'
+  | 'Retorno'
+  | 'Especialista'
+  | 'Cirurgia'
   | 'Vacinação';
 
-export type AppointmentStatus = 
-  | 'Agendada' 
-  | 'Em Atendimento' 
-  | 'Concluída' 
+export type AppointmentStatus =
+  | 'Agendada'
+  | 'Em Atendimento'
+  | 'Concluída'
   | 'Cancelada';
 
 export interface Appointment {
@@ -185,7 +189,7 @@ export interface NotificationLog {
   title: string;
   message: string;
   sentAt: string;
-  status: 'Enviado' | 'Falha' | 'Simulado';
+  status: 'Enviado' | 'Pendente' | 'Falha';
 }
 
 export interface ClinicConfig {
@@ -201,3 +205,9 @@ export interface ClinicConfig {
   };
 }
 
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  name: string;
+}

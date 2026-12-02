@@ -1,30 +1,60 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
     -webkit-tap-highlight-color: transparent;
+    color: #0f172a;
+    background-color: #f8fafc;
   }
-  
-  .font-mono, .tabular-nums {
+
+  .font-mono,
+  .tabular-nums {
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Prevent automatic iOS zoom-in on focus by ensuring font-size is at least 16px on inputs */
+  /* Prevent automatic iOS zoom-in on focus */
   @media (max-width: 640px) {
-    input, select, textarea {
+    input,
+    select,
+    textarea {
       font-size: 16px !important;
     }
   }
 }
 
-/* Safe Area Inset support for modern iOS & Android smartphones */
+/* Safe Area Inset support for iOS & Android */
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
 }
 
-/* Accessibility / Modo Fácil for Seniors & Visually Impaired */
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Accessibility / Modo Leitura Fácil */
 .accessible-mode {
   letter-spacing: 0.015em;
 }
@@ -32,7 +62,7 @@
 .accessible-mode button,
 .accessible-mode select,
 .accessible-mode input {
-  min-height: 48px;
+  min-height: 46px;
 }
 
 .accessible-mode p,
@@ -40,37 +70,37 @@
 .accessible-mode label,
 .accessible-mode td,
 .accessible-mode th {
-  font-size: 1.05rem;
-  line-height: 1.6;
+  font-size: 1.03rem;
+  line-height: 1.55;
 }
 
 .accessible-mode h1 {
-  font-size: 1.85rem;
+  font-size: 1.8rem;
 }
 
 .accessible-mode h2 {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 
 .accessible-mode h3 {
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 
-/* Print styling for Prescriptions and Official Receipts */
+/* Print styling for Prescriptions, Reports & Official Receipts */
 @media print {
   body {
     background: white !important;
     color: black !important;
   }
-  
+
   .no-print {
     display: none !important;
   }
-  
+
   .print-only {
     display: block !important;
   }
-  
+
   .printable-card {
     border: none !important;
     box-shadow: none !important;

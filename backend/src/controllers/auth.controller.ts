@@ -2,43 +2,47 @@ import { Request, Response, NextFunction } from 'express';
 import { authService } from '../services/auth.service.js';
 
 export class AuthController {
-  login = (req: Request, res: Response, next: NextFunction): void => {
+  login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { email } = req.body;
-      const user = authService.login(email);
+      const result = await authService.login(req.body);
       res.status(200).json({
         success: true,
-        message: 'Login efetuado com sucesso (REQ 02).',
-        data: {
-          user,
-          token: `mock-jwt-token-for-${user.id}`
-        }
+        message: 'Autenticação realizada com sucesso.',
+        data: result,
       });
     } catch (err) {
       next(err);
     }
   };
 
-  requestPasswordReset = (req: Request, res: Response, next: NextFunction): void => {
+  me = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { email } = req.body;
-      const result = authService.requestPasswordReset(email);
+      const user = await authService.getCurrentUser(req.user!.id);
+      res.status(200).json({ success: true, data: user });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  forgotPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const result = await authService.requestPasswordReset(req.body);
       res.status(200).json({
         success: true,
-        message: result.message
+        message: result.message,
+        data: result.verificationCode ? { verificationCode: result.verificationCode } : undefined,
       });
     } catch (err) {
       next(err);
     }
   };
 
-  getUsers = (_req: Request, res: Response, next: NextFunction): void => {
+  resetPassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const users = authService.getUsers();
+      const result = await authService.resetPassword(req.body);
       res.status(200).json({
         success: true,
-        count: users.length,
-        data: users
+        message: result.message,
       });
     } catch (err) {
       next(err);
@@ -47,4 +51,3 @@ export class AuthController {
 }
 
 export const authController = new AuthController();
-

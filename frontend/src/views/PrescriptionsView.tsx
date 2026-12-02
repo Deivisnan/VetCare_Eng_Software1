@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -7,14 +7,11 @@ import {
   Trash2,
   X,
   Stethoscope,
-  Dog,
-  User,
-  Calendar,
-  Building2,
-  Download
+  Loader2,
 } from 'lucide-react';
-import { Prescription, PrescriptionItem, Animal, Tutor, Veterinarian, UserRole } from '../types';
-import { StorageService } from '../services/storage';
+import { Prescription, PrescriptionItem, Animal, Tutor, Veterinarian, UserRole, ClinicConfig } from '../types';
+import { ApiService } from '../services/api';
+import { useFeedback } from '../components/FeedbackProvider';
 import { formatDate, calculateAge } from '../utils/formatters';
 
 interface PrescriptionsViewProps {
@@ -22,10 +19,12 @@ interface PrescriptionsViewProps {
   animals: Animal[];
   tutors: Tutor[];
   vets: Veterinarian[];
+  clinicConfig: ClinicConfig | null;
   userRole: UserRole;
   currentVetId: string;
   initialSelectedPrescription?: Prescription | null;
   initialOpenNew?: boolean;
+  onDataChanged: () => void;
 }
 
 export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
@@ -33,18 +32,33 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
   animals,
   tutors,
   vets,
+  clinicConfig,
   userRole,
   currentVetId,
   initialSelectedPrescription = null,
-  initialOpenNew = false
+  initialOpenNew = false,
+  onDataChanged,
 }) => {
+  const { notify } = useFeedback();
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewModalOpen, setIsNewModalOpen] = useState(initialOpenNew);
+  const [isSaving, setIsSaving] = useState(false);
   const [viewingPrescription, setViewingPrescription] = useState<Prescription | null>(
     initialSelectedPrescription
   );
 
-  const config = StorageService.getConfig();
+  const config: ClinicConfig = clinicConfig || {
+    clinicName: 'VetCare Centro Clínico & Hospital Veterinário',
+    cnpj: '47.518.390/0001-82',
+    phone: '(71) 3341-8900',
+    email: 'contato@vetcareclinic.com.br',
+    address: 'Av. Paulo VI, 1420 - Pituba, Salvador - BA',
+    technicalResponsible: {
+      name: 'Dra. Camila Vasconcelos',
+      crmv: 'CRMV-BA 19450',
+      email: 'camila.vasconcelos@vetcareclinic.com.br',
+    },
+  };
 
   // New Prescription Form State
   const [formAnimalId, setFormAnimalId] = useState(animals[0]?.id || '');
@@ -61,6 +75,11 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
     }
   ]);
   const [formSpecialInstructions, setFormSpecialInstructions] = useState('');
+
+  useEffect(() => {
+    if (!formAnimalId && animals.length > 0) setFormAnimalId(animals[0].id);
+    if (!formVetId && (currentVetId || vets[0]?.id)) setFormVetId(currentVetId || vets[0].id);
+  }, [animals, vets, currentVetId, formAnimalId, formVetId]);
 
   const getAnimal = (id: string) => animals.find(a => a.id === id);
   const getTutor = (tutorId: string) => tutors.find(t => t.id === tutorId);
@@ -92,27 +111,37 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
     );
   };
 
-  const handleSavePrescription = (e: React.FormEvent) => {
+  const handleSavePrescription = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validItems = formItems.filter(i => i.medication.trim().length > 0);
-    if (!formAnimalId || validItems.length === 0) {
-      alert('Selecione o animal e preencha ao menos um medicamento.');
+    const validItems = formItems.filter((i) => i.medication.trim().length > 0);
+    if (!formAnimalId || !formVetId || validItems.length === 0) {
+      notify('warning', 'Campos obrigatórios', 'Selecione o paciente e informe ao menos um medicamento.');
       return;
     }
 
-    const newPresc: Prescription = {
-      id: `presc-${Date.now()}`,
-      animalId: formAnimalId,
-      vetId: formVetId,
-      date: new Date().toISOString().split('T')[0],
-      items: validItems,
-      specialInstructions: formSpecialInstructions.trim() || undefined,
-      createdAt: new Date().toISOString()
-    };
-
-    StorageService.savePrescription(newPresc);
-    setIsNewModalOpen(false);
-    setViewingPrescription(newPresc); // Immediately preview printable prescription
+    setIsSaving(true);
+    try {
+      const saved = await ApiService.createPrescription({
+        animalId: formAnimalId,
+        vetId: formVetId,
+        date: new Date().toISOString().split('T')[0],
+        items: validItems.map((item) => ({
+          ...item,
+          dosage: item.dosage.trim() || 'Conforme orientação',
+          frequency: item.frequency.trim() || 'A cada 12 horas',
+          duration: item.duration.trim() || 'Por 7 dias',
+        })),
+        specialInstructions: formSpecialInstructions.trim() || undefined,
+      });
+      notify('success', 'Prescrição emitida', 'Receituário salvo com sucesso e pronto para impressão.');
+      setIsNewModalOpen(false);
+      setViewingPrescription(saved);
+      onDataChanged();
+    } catch (err) {
+      notify('error', 'Erro ao emitir prescrição', err instanceof Error ? err.message : 'Tente novamente.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const filteredPrescriptions = prescriptions.filter(p => {
@@ -135,7 +164,7 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Prescrições & Receituário Clínico (REQ 13)
+            Prescrições & Receituário Clínico
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Emissão, consulta e impressão de receitas veterinárias com posologia completa e carimbo médico.
@@ -144,11 +173,12 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
 
         {userRole !== 'recepcionista' && (
           <button
+            type="button"
             onClick={() => setIsNewModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Emitir Nova Prescrição (REQ 13)</span>
+            <span>Emitir Nova Prescrição</span>
           </button>
         )}
       </div>
@@ -233,11 +263,12 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => setViewingPrescription(presc)}
-                    className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-lg flex items-center gap-1.5 transition-colors"
+                    className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    <span>Visualizar & Imprimir (REQ 13)</span>
+                    <span>Visualizar & Imprimir</span>
                   </button>
                 </div>
               </div>
@@ -246,26 +277,26 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
         )}
       </div>
 
-      {/* Modal 1: Emitir Nova Prescrição (REQ 13) */}
+      {/* Modal 1: Emitir Nova Prescrição */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+          <div className="bg-white rounded-t-3xl sm:rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] sm:max-h-[90vh] flex flex-col">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
-                  Emitir Nova Prescrição Médica (REQ 13)
+                  Emitir Nova Prescrição Médica
                 </h3>
                 <p className="text-xs text-slate-500">
                   Adicione medicamentos, dosagens, via de administração e orientações.
                 </p>
               </div>
-              <button onClick={() => setIsNewModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1">
+              <button type="button" onClick={() => setIsNewModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSavePrescription} className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Paciente (Animal) *</label>
                   <select
@@ -419,9 +450,11 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg shadow-sm"
+                  disabled={isSaving}
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer"
                 >
-                  Emitir e Visualizar Prescrição
+                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Emitir e Visualizar Prescrição</span>
                 </button>
               </div>
             </form>

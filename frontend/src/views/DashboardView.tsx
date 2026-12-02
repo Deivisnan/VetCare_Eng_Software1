@@ -194,28 +194,56 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Card 4 */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              Faturamento (Mês)
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <DollarSign className="w-4 h-4" />
+        {userRole !== 'veterinario' ? (
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Faturamento (Mês)
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <DollarSign className="w-4 h-4" />
+              </div>
             </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                {formatCurrency(monthTotal)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('financial')}
+              className="mt-3 text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 cursor-pointer"
+            >
+              <span>Acessar financeiro</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
-              {formatCurrency(monthTotal)}
-            </span>
+        ) : (
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Corpo Clínico Ativo
+              </span>
+              <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                <Stethoscope className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
+                {vets.filter((v) => v.active).length}
+              </span>
+              <span className="text-xs text-slate-500">veterinários ativos</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('attendance')}
+              className="mt-3 text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer"
+            >
+              <span>Abrir consultório</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
-          <button
-            onClick={() => onNavigate('financial')}
-            className="mt-3 text-xs font-medium text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
-          >
-            <span>Acessar financeiro</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Main Content Grid: Today's Appointments & Vaccines Attention */}

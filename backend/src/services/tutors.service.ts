@@ -1,59 +1,82 @@
-import { dataRepository } from '../repositories/data.repository.js';
+import crypto from 'crypto';
+import { z } from 'zod';
+import { AppError } from '../errors/AppError.js';
+import { tutorsRepository } from '../repositories/tutors.repository.js';
 import { Tutor } from '../types/index.js';
 
+const addressSchema = z.object({
+  street: z.string().trim().default(''),
+  number: z.string().trim().default(''),
+  complement: z.string().trim().optional(),
+  neighborhood: z.string().trim().default(''),
+  city: z.string().trim().default('Salvador'),
+  state: z.string().trim().default('BA'),
+  zipCode: z.string().trim().default(''),
+});
+
+const tutorSchema = z.object({
+  name: z.string().trim().min(2, 'O nome do tutor é obrigatório.'),
+  cpf: z.string().trim().min(11, 'Informe um CPF válido.'),
+  phone: z.string().trim().min(8, 'O telefone de contato é obrigatório.'),
+  email: z.string().trim().email('Informe um e-mail válido.').or(z.literal('')).default(''),
+  address: addressSchema.optional().default({
+    street: '',
+    number: '',
+    neighborhood: '',
+    city: 'Salvador',
+    state: 'BA',
+    zipCode: '',
+  }),
+  notes: z.string().trim().optional(),
+});
+
 export class TutorsService {
-  getAll(search?: string): Tutor[] {
-    const tutors = dataRepository.getTutors();
-    if (!search || !search.trim()) return tutors;
-    const query = search.toLowerCase().trim();
-    return tutors.filter(t => 
-      t.name.toLowerCase().includes(query) ||
-      t.cpf.includes(query) ||
-      t.email.toLowerCase().includes(query) ||
-      t.phone.includes(query)
-    );
+  async getAll(search?: string): Promise<Tutor[]> {
+    return tutorsRepository.findAll(search);
   }
 
-  getById(id: string): Tutor | undefined {
-    return dataRepository.getTutorById(id);
-  }
-
-  create(data: Omit<Tutor, 'id' | 'createdAt'>): Tutor {
-    if (!data.name || !data.cpf) {
-      throw new Error('Nome e CPF são campos obrigatórios para o tutor.');
+  async getById(id: string): Promise<Tutor> {
+    const tutor = await tutorsRepository.findById(id);
+    if (!tutor) {
+      throw new AppError('Tutor não encontrado.', 404, 'NOT_FOUND');
     }
+    return tutor;
+  }
+
+  async create(payload: unknown): Promise<Tutor> {
+    const data = tutorSchema.parse(payload);
     const newTutor: Tutor = {
+      id: `tut-${crypto.randomUUID().slice(0, 8)}`,
       ...data,
-      id: `tut-${Date.now()}`,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
-    return dataRepository.saveTutor(newTutor);
+    return tutorsRepository.create(newTutor);
   }
 
-  update(id: string, data: Partial<Tutor>): Tutor {
-    const existing = dataRepository.getTutorById(id);
+  async update(id: string, payload: unknown): Promise<Tutor> {
+    const data = tutorSchema.partial().parse(payload);
+    const updated = await tutorsRepository.update(id, data);
+    if (!updated) {
+      throw new AppError('Tutor não encontrado.', 404, 'NOT_FOUND');
+    }
+    return updated;
+  }
+
+  async delete(id: string): Promise<void> {
+    const existing = await tutorsRepository.findById(id);
     if (!existing) {
-      throw new Error(`Tutor com ID ${id} não foi encontrado.`);
+      throw new AppError('Tutor não encontrado.', 404, 'NOT_FOUND');
     }
-    const updated: Tutor = {
-      ...existing,
-      ...data,
-      id
-    };
-    return dataRepository.saveTutor(updated);
-  }
-
-  delete(id: string): boolean {
-    const tutor = dataRepository.getTutorById(id);
-    if (!tutor) return false;
-    // Check if tutor has animals
-    const animals = dataRepository.getAnimalsByTutorId(id);
-    if (animals.length > 0) {
-      throw new Error('Não é possível remover tutor com animais vinculados.');
+    const animalCount = await tutorsRepository.countAnimals(id);
+    if (animalCount > 0) {
+      throw new AppError(
+        `Não é possível excluir ${existing.name} pois existem ${animalCount} animal(is) vinculados a este tutor.`,
+        409,
+        'TUTOR_HAS_ANIMALS'
+      );
     }
-    return dataRepository.deleteTutor(id);
+    await tutorsRepository.delete(id);
   }
 }
 
 export const tutorsService = new TutorsService();
-

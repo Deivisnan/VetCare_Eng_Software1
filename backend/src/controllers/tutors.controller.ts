@@ -2,54 +2,46 @@ import { Request, Response, NextFunction } from 'express';
 import { tutorsService } from '../services/tutors.service.js';
 
 export class TutorsController {
-  getAll = (req: Request, res: Response, next: NextFunction): void => {
+  getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const search = req.query.search as string | undefined;
-      const tutors = tutorsService.getAll(search);
+      const tutors = await tutorsService.getAll(search);
       res.status(200).json({ success: true, count: tutors.length, data: tutors });
     } catch (err) {
       next(err);
     }
   };
 
-  getById = (req: Request, res: Response, next: NextFunction): void => {
+  getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const tutor = tutorsService.getById(req.params.id);
-      if (!tutor) {
-        res.status(404).json({ success: false, message: 'Tutor não encontrado.' });
-        return;
-      }
+      const tutor = await tutorsService.getById(req.params.id);
       res.status(200).json({ success: true, data: tutor });
     } catch (err) {
       next(err);
     }
   };
 
-  create = (req: Request, res: Response, next: NextFunction): void => {
+  create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const newTutor = tutorsService.create(req.body);
+      const newTutor = await tutorsService.create(req.body);
       res.status(201).json({ success: true, message: 'Tutor cadastrado com sucesso.', data: newTutor });
     } catch (err) {
       next(err);
     }
   };
 
-  update = (req: Request, res: Response, next: NextFunction): void => {
+  update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const updated = tutorsService.update(req.params.id, req.body);
+      const updated = await tutorsService.update(req.params.id, req.body);
       res.status(200).json({ success: true, message: 'Tutor atualizado com sucesso.', data: updated });
     } catch (err) {
       next(err);
     }
   };
 
-  delete = (req: Request, res: Response, next: NextFunction): void => {
+  delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const deleted = tutorsService.delete(req.params.id);
-      if (!deleted) {
-        res.status(404).json({ success: false, message: 'Tutor não encontrado para exclusão.' });
-        return;
-      }
+      await tutorsService.delete(req.params.id);
       res.status(200).json({ success: true, message: 'Tutor removido com sucesso.' });
     } catch (err) {
       next(err);
@@ -58,4 +50,3 @@ export class TutorsController {
 }
 
 export const tutorsController = new TutorsController();
-

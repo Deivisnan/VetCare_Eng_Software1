@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Loader2, Stethoscope, WifiOff, RefreshCw } from 'lucide-react';
 import {
   User,
   Animal,
@@ -9,9 +10,11 @@ import {
   VaccinationRecord,
   Prescription,
   Payment,
-  NotificationLog
+  NotificationLog,
+  ClinicConfig,
 } from './types';
-import { StorageService } from './services/storage';
+import { ApiService, AuthTokenStorage } from './services/api';
+import { useFeedback } from './components/FeedbackProvider';
 import { Navbar } from './components/Navbar';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { BottomNav } from './components/BottomNav';
@@ -32,15 +35,19 @@ import { UsersView } from './views/UsersView';
 import { LoginView } from './views/LoginView';
 
 export default function App() {
-  // Current Authenticated User (REQ 02)
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    return StorageService.getCurrentUser();
-  });
+  const { notify } = useFeedback();
+
+  // Auth & Boot State
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
+  const [clinicConfig, setClinicConfig] = useState<ClinicConfig | null>(null);
+  const [dbOnline, setDbOnline] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Active Navigation Tab
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
 
-  // Accessibility / Easy-Read Mode for Seniors and Mobile Comfort
+  // Accessibility / Easy-Read Mode
   const [isEasyMode, setIsEasyMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('vetcare_easy_mode') === 'true';
@@ -53,83 +60,184 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const toggleEasyMode = () => {
-    setIsEasyMode(prev => {
+    setIsEasyMode((prev) => {
       const next = !prev;
       try {
         localStorage.setItem('vetcare_easy_mode', String(next));
-      } catch {}
+      } catch {
+        // Ignore storage errors
+      }
       return next;
     });
   };
 
-  // Operational Database State
-  const [users, setUsers] = useState<User[]>(() => StorageService.getUsers());
-  const [animals, setAnimals] = useState<Animal[]>(() => StorageService.getAnimals());
-  const [tutors, setTutors] = useState<Tutor[]>(() => StorageService.getTutors());
-  const [vets, setVets] = useState<Veterinarian[]>(() => StorageService.getVeterinarians());
-  const [appointments, setAppointments] = useState<Appointment[]>(() => StorageService.getAppointments());
-  const [records, setRecords] = useState<ClinicalRecord[]>(() => StorageService.getClinicalRecords());
-  const [vaccinations, setVaccinations] = useState<VaccinationRecord[]>(() => StorageService.getVaccinations());
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>(() => StorageService.getPrescriptions());
-  const [payments, setPayments] = useState<Payment[]>(() => StorageService.getPayments());
-  const [notifications, setNotifications] = useState<NotificationLog[]>(() => StorageService.getNotifications());
+  // Operational Database State (synced from PostgreSQL API)
+  const [users, setUsers] = useState<User[]>([]);
+  const [animals, setAnimals] = useState<Animal[]>([]);
+  const [tutors, setTutors] = useState<Tutor[]>([]);
+  const [vets, setVets] = useState<Veterinarian[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [records, setRecords] = useState<ClinicalRecord[]>([]);
+  const [vaccinations, setVaccinations] = useState<VaccinationRecord[]>([]);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [notifications, setNotifications] = useState<NotificationLog[]>([]);
 
   // Deep Navigation State
   const [activeAppointmentToAttend, setActiveAppointmentToAttend] = useState<Appointment | undefined>();
   const [selectedRecordAnimalId, setSelectedRecordAnimalId] = useState<string | undefined>();
   const [selectedPrescriptionToView, setSelectedPrescriptionToView] = useState<Prescription | null>(null);
-  const [notificationParams, setNotificationParams] = useState<any>();
+  const [notificationParams, setNotificationParams] = useState<{
+    tutorId?: string;
+    animalId?: string;
+    type?: NotificationLog['type'];
+    message?: string;
+  } | undefined>();
   const [agendaOpenNew, setAgendaOpenNew] = useState(false);
   const [animalOpenNew, setAnimalOpenNew] = useState(false);
   const [financialOpenNew, setFinancialOpenNew] = useState(false);
   const [vaccinesOpenNew, setVaccinesOpenNew] = useState(false);
 
-  // Sync state whenever Storage changes
-  const reloadData = () => {
-    setUsers(StorageService.getUsers());
-    setAnimals(StorageService.getAnimals());
-    setTutors(StorageService.getTutors());
-    setVets(StorageService.getVeterinarians());
-    setAppointments(StorageService.getAppointments());
-    setRecords(StorageService.getClinicalRecords());
-    setVaccinations(StorageService.getVaccinations());
-    setPrescriptions(StorageService.getPrescriptions());
-    setPayments(StorageService.getPayments());
-    setNotifications(StorageService.getNotifications());
-  };
+  // Fetch all authorized domain entities from PostgreSQL
+  const reloadData = useCallback(
+    async (userOverride?: User) => {
+      const activeUser = userOverride || currentUser;
+      if (!activeUser) return;
 
+      setIsSyncing(true);
+      try {
+        const health = await ApiService.checkHealth();
+        setDbOnline(health.online && health.dbConnected);
+
+        const canSeeUsers = activeUser.role === 'admin';
+        const canSeePayments = activeUser.role === 'admin' || activeUser.role === 'recepcionista';
+
+        const [
+          cfgRes,
+          tutorsRes,
+          animalsRes,
+          vetsRes,
+          appointmentsRes,
+          recordsRes,
+          vaccinesRes,
+          prescriptionsRes,
+          notificationsRes,
+          usersRes,
+          paymentsRes,
+        ] = await Promise.allSettled([
+          ApiService.getClinicConfig(),
+          ApiService.getTutors(),
+          ApiService.getAnimals(),
+          ApiService.getVeterinarians(),
+          ApiService.getAppointments(),
+          ApiService.getClinicalRecords(),
+          ApiService.getVaccinations(),
+          ApiService.getPrescriptions(),
+          ApiService.getNotifications(),
+          canSeeUsers ? ApiService.getUsers() : Promise.resolve([] as User[]),
+          canSeePayments ? ApiService.getPayments() : Promise.resolve([] as Payment[]),
+        ]);
+
+        if (cfgRes.status === 'fulfilled') setClinicConfig(cfgRes.value);
+        if (tutorsRes.status === 'fulfilled') setTutors(tutorsRes.value);
+        if (animalsRes.status === 'fulfilled') setAnimals(animalsRes.value);
+        if (vetsRes.status === 'fulfilled') setVets(vetsRes.value);
+        if (appointmentsRes.status === 'fulfilled') setAppointments(appointmentsRes.value);
+        if (recordsRes.status === 'fulfilled') setRecords(recordsRes.value);
+        if (vaccinesRes.status === 'fulfilled') setVaccinations(vaccinesRes.value);
+        if (prescriptionsRes.status === 'fulfilled') setPrescriptions(prescriptionsRes.value);
+        if (notificationsRes.status === 'fulfilled') setNotifications(notificationsRes.value);
+        if (usersRes.status === 'fulfilled') setUsers(usersRes.value);
+        if (paymentsRes.status === 'fulfilled') setPayments(paymentsRes.value);
+      } catch (err) {
+        setDbOnline(false);
+        notify(
+          'error',
+          'Falha de sincronização',
+          err instanceof Error ? err.message : 'Não foi possível atualizar os dados com o servidor.'
+        );
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [currentUser, notify]
+  );
+
+  // Bootstrap session & clinic configuration on startup
   useEffect(() => {
-    const handleStorageChange = () => {
-      reloadData();
+    let mounted = true;
+
+    const init = async () => {
+      try {
+        const cfg = await ApiService.getClinicConfig();
+        if (mounted) setClinicConfig(cfg);
+      } catch {
+        // Non-blocking on login screen
+      }
+
+      const token = AuthTokenStorage.get();
+      if (token) {
+        try {
+          const user = await ApiService.getMe();
+          if (mounted) {
+            setCurrentUser(user);
+            await reloadData(user);
+          }
+        } catch {
+          AuthTokenStorage.clear();
+        }
+      }
+
+      if (mounted) setIsBootstrapping(false);
     };
 
-    window.addEventListener('vetcare_storage_change', handleStorageChange);
+    void init();
+
+    const handleUnauthorized = () => {
+      setCurrentUser(null);
+      notify('warning', 'Sessão encerrada', 'Sua sessão expirou. Faça login novamente para continuar.');
+    };
+
+    window.addEventListener('vetcare_unauthorized', handleUnauthorized);
     return () => {
-      window.removeEventListener('vetcare_storage_change', handleStorageChange);
+      mounted = false;
+      window.removeEventListener('vetcare_unauthorized', handleUnauthorized);
     };
-  }, []);
+  }, [notify]);
 
-  // Login handler (REQ 02)
-  const handleLoginSuccess = (user: User) => {
-    StorageService.setCurrentUser(user);
+  // Login handler
+  const handleLoginSuccess = async (user: User) => {
     setCurrentUser(user);
     setCurrentTab('dashboard');
+    notify('success', `Bem-vindo(a), ${user.name}`, 'Sessão iniciada com segurança.');
+    await reloadData(user);
   };
 
   // Logout handler
   const handleLogout = () => {
+    AuthTokenStorage.clear();
     setCurrentUser(null);
-  };
-
-  // Fast switch user (for reviewing permissions)
-  const handleSwitchUser = (user: User) => {
-    StorageService.setCurrentUser(user);
-    setCurrentUser(user);
+    setUsers([]);
+    setAnimals([]);
+    setTutors([]);
+    setVets([]);
+    setAppointments([]);
+    setRecords([]);
+    setVaccinations([]);
+    setPrescriptions([]);
+    setPayments([]);
+    setNotifications([]);
+    setActiveAppointmentToAttend(undefined);
+    notify('info', 'Sessão encerrada', 'Você saiu do sistema com segurança.');
   };
 
   // Quick navigation helper
-  const handleNavigate = (tab: NavTab, params?: any) => {
+  const handleNavigate = (tab: NavTab, params?: Record<string, any>) => {
     setCurrentTab(tab);
+    setAgendaOpenNew(false);
+    setAnimalOpenNew(false);
+    setFinancialOpenNew(false);
+    setVaccinesOpenNew(false);
     if (params) {
       if (tab === 'agenda' && params.openNew) setAgendaOpenNew(true);
       if (tab === 'animals' && params.openNew) setAnimalOpenNew(true);
@@ -140,94 +248,124 @@ export default function App() {
     }
   };
 
-  // Start clinical attendance for an appointment (REQ 10)
-  const handleStartAttendance = (appointment: Appointment) => {
-    setActiveAppointmentToAttend(appointment);
-    // Update appointment status to 'Em Atendimento'
-    StorageService.saveAppointment({
-      ...appointment,
-      status: 'Em Atendimento'
-    });
-    setCurrentTab('attendance');
+  // Start clinical attendance for an existing appointment
+  const handleStartAttendance = async (appointment: Appointment) => {
+    try {
+      const updated = await ApiService.updateAppointment(appointment.id, { status: 'Em Atendimento' });
+      setActiveAppointmentToAttend(updated);
+      setCurrentTab('attendance');
+      await reloadData();
+    } catch (err) {
+      notify('error', 'Erro ao iniciar atendimento', err instanceof Error ? err.message : 'Tente novamente.');
+    }
   };
 
-  // Start clinical attendance for a specific animal directly from medical record
-  const handleStartNewAttendanceForAnimal = (animal: Animal) => {
-    const currentVet = vets.find(v => v.userId === currentUser?.id) || vets[0];
+  // Start clinical attendance directly from medical record
+  const handleStartNewAttendanceForAnimal = async (animal: Animal) => {
+    const currentVet = vets.find((v) => v.userId === currentUser?.id) || vets[0];
+    if (!currentVet) {
+      notify('warning', 'Corpo clínico vazio', 'Cadastre ao menos um médico veterinário antes de iniciar um atendimento.');
+      return;
+    }
+
     const today = new Date().toISOString().split('T')[0];
-    const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const nowTime = new Date().toTimeString().slice(0, 5);
 
-    const newApt: Appointment = {
-      id: `apt-${Date.now()}`,
-      animalId: animal.id,
-      tutorId: animal.tutorId,
-      vetId: currentVet.id,
-      date: today,
-      time: nowTime,
-      durationMinutes: 45,
-      type: 'Rotina',
-      status: 'Em Atendimento',
-      reason: 'Atendimento clínico iniciado pelo prontuário',
-      cost: 180,
-      createdAt: new Date().toISOString()
-    };
-
-    StorageService.saveAppointment(newApt);
-    setActiveAppointmentToAttend(newApt);
-    setCurrentTab('attendance');
+    try {
+      const newApt = await ApiService.createAppointment({
+        animalId: animal.id,
+        tutorId: animal.tutorId,
+        vetId: currentVet.id,
+        date: today,
+        time: nowTime,
+        durationMinutes: 45,
+        type: 'Emergência',
+        status: 'Em Atendimento',
+        reason: 'Atendimento clínico iniciado diretamente pelo prontuário',
+        cost: 190,
+      });
+      setActiveAppointmentToAttend(newApt);
+      setCurrentTab('attendance');
+      await reloadData();
+    } catch (err) {
+      notify('error', 'Erro ao abrir consulta', err instanceof Error ? err.message : 'Tente novamente.');
+    }
   };
 
-  // Metric helpers for Navbar and Sidebar badges
-  const pendingVaccines = vaccinations.filter(v => v.status === 'Atrasada' || v.status === 'Pendente');
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayAppointments = appointments.filter(a => a.date === todayStr && a.status !== 'Cancelada');
-
-  // If user is not authenticated, show Login View (REQ 02)
-  if (!currentUser) {
+  // Splash loading state during session verification
+  if (isBootstrapping) {
     return (
-      <LoginView
-        onLoginSuccess={handleLoginSuccess}
-        users={users}
-      />
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-white gap-4">
+        <div className="w-14 h-14 rounded-2xl bg-emerald-600/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <Stethoscope className="w-7 h-7" />
+        </div>
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-300">
+          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+          <span>Conectando ao servidor VetCare...</span>
+        </div>
+      </div>
     );
   }
 
-  // Active Veterinarian ID
-  const activeVet = vets.find(v => v.userId === currentUser.id) || vets[0];
+  // Unauthenticated state -> Login screen
+  if (!currentUser) {
+    return <LoginView onLoginSuccess={handleLoginSuccess} clinicConfig={clinicConfig} />;
+  }
+
+  // Metric helpers for Navbar and Sidebar badges
+  const pendingVaccines = vaccinations.filter((v) => v.status === 'Atrasada' || v.status === 'Pendente');
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayAppointments = appointments.filter((a) => a.date === todayStr && a.status !== 'Cancelada');
+  const activeVet = vets.find((v) => v.userId === currentUser.id) || vets[0];
 
   return (
-    <div className={`min-h-screen bg-slate-50 flex flex-col font-sans ${isEasyMode ? 'accessible-mode text-base' : 'text-sm'}`}>
-      {/* 1-Row, 3-Zone Top Navigation Bar */}
+    <div
+      className={`min-h-screen bg-slate-50 flex flex-col font-sans overflow-x-hidden ${
+        isEasyMode ? 'accessible-mode text-base' : 'text-sm'
+      }`}
+    >
       <Navbar
         currentUser={currentUser}
+        clinicConfig={clinicConfig}
         onLogout={handleLogout}
-        onSwitchUser={handleSwitchUser}
-        allUsers={users}
+        onRefreshData={() => void reloadData()}
+        isSyncing={isSyncing}
+        dbOnline={dbOnline}
         pendingVaccineCount={pendingVaccines.length}
         todayAppointmentCount={todayAppointments.length}
         isEasyMode={isEasyMode}
         onToggleEasyMode={toggleEasyMode}
       />
 
-      <div className="flex-1 flex overflow-hidden">
-        {/* Responsive Domain Sidebar */}
+      {!dbOnline && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 no-print">
+          <div className="flex items-center gap-2 font-medium">
+            <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>Conexão instável com o servidor/PostgreSQL. Verifique se a API está ativa.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void reloadData()}
+            className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Tentar Novamente</span>
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1 flex min-w-0">
         <Sidebar
           currentTab={currentTab}
-          onSelectTab={tab => {
-            setCurrentTab(tab);
-            setAgendaOpenNew(false);
-            setAnimalOpenNew(false);
-            setFinancialOpenNew(false);
-            setVaccinesOpenNew(false);
-          }}
+          onSelectTab={(tab) => handleNavigate(tab)}
           userRole={currentUser.role}
+          clinicConfig={clinicConfig}
           pendingVaccineCount={pendingVaccines.length}
           todayAppointmentCount={todayAppointments.length}
           isEasyMode={isEasyMode}
         />
 
-        {/* Main Content Area: generous bottom padding on mobile for BottomNav */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-8">
+        <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 lg:p-7 max-w-7xl mx-auto w-full pb-28 md:pb-8">
           {currentTab === 'dashboard' && (
             <DashboardView
               onNavigate={handleNavigate}
@@ -250,10 +388,11 @@ export default function App() {
               vets={vets}
               userRole={currentUser.role}
               onStartAttendance={handleStartAttendance}
-              onNavigateToRecords={animalId => {
+              onNavigateToRecords={(animalId) => {
                 setSelectedRecordAnimalId(animalId);
                 setCurrentTab('records');
               }}
+              onDataChanged={() => void reloadData()}
               initialOpenNew={agendaOpenNew}
             />
           )}
@@ -265,12 +404,13 @@ export default function App() {
               animals={animals}
               tutors={tutors}
               vets={vets}
-              currentVetId={activeVet.id}
-              onFinishAttendance={() => {
+              currentVetId={activeVet?.id || ''}
+              onFinishAttendance={async () => {
                 setActiveAppointmentToAttend(undefined);
+                await reloadData();
                 setCurrentTab('dashboard');
               }}
-              onSelectAppointmentToAttend={apt => handleStartAttendance(apt)}
+              onSelectAppointmentToAttend={(apt) => void handleStartAttendance(apt)}
             />
           )}
 
@@ -284,8 +424,8 @@ export default function App() {
               prescriptions={prescriptions}
               userRole={currentUser.role}
               initialAnimalId={selectedRecordAnimalId}
-              onStartNewAttendanceForAnimal={handleStartNewAttendanceForAnimal}
-              onViewPrescriptionModal={presc => {
+              onStartNewAttendanceForAnimal={(animal) => void handleStartNewAttendanceForAnimal(animal)}
+              onViewPrescriptionModal={(presc) => {
                 setSelectedPrescriptionToView(presc);
                 setCurrentTab('prescriptions');
               }}
@@ -297,14 +437,15 @@ export default function App() {
               animals={animals}
               tutors={tutors}
               userRole={currentUser.role}
-              onNavigateToRecords={animalId => {
+              onNavigateToRecords={(animalId) => {
                 setSelectedRecordAnimalId(animalId);
                 setCurrentTab('records');
               }}
-              onNavigateToAgendaWithAnimal={animal => {
+              onNavigateToAgendaWithAnimal={() => {
                 setCurrentTab('agenda');
                 setAgendaOpenNew(true);
               }}
+              onDataChanged={() => void reloadData()}
               initialOpenNew={animalOpenNew}
             />
           )}
@@ -314,13 +455,14 @@ export default function App() {
               tutors={tutors}
               animals={animals}
               userRole={currentUser.role}
-              onNavigateToAnimalsWithTutor={tutorId => {
+              onNavigateToAnimalsWithTutor={() => {
                 setCurrentTab('animals');
               }}
-              onNavigateToNotificationsForTutor={tutorId => {
+              onNavigateToNotificationsForTutor={(tutorId) => {
                 setNotificationParams({ tutorId });
                 setCurrentTab('notifications');
               }}
+              onDataChanged={() => void reloadData()}
             />
           )}
 
@@ -328,6 +470,7 @@ export default function App() {
             <VeterinariansView
               vets={vets}
               userRole={currentUser.role}
+              onDataChanged={() => void reloadData()}
             />
           )}
 
@@ -338,10 +481,11 @@ export default function App() {
               tutors={tutors}
               vets={vets}
               userRole={currentUser.role}
-              onNavigateToNotifications={params => {
+              onNavigateToNotifications={(params) => {
                 setNotificationParams(params);
                 setCurrentTab('notifications');
               }}
+              onDataChanged={() => void reloadData()}
               initialOpenNew={vaccinesOpenNew}
             />
           )}
@@ -352,9 +496,11 @@ export default function App() {
               animals={animals}
               tutors={tutors}
               vets={vets}
+              clinicConfig={clinicConfig}
               userRole={currentUser.role}
-              currentVetId={activeVet.id}
+              currentVetId={activeVet?.id || ''}
               initialSelectedPrescription={selectedPrescriptionToView}
+              onDataChanged={() => void reloadData()}
             />
           )}
 
@@ -364,8 +510,10 @@ export default function App() {
               tutors={tutors}
               animals={animals}
               appointments={appointments}
+              clinicConfig={clinicConfig}
               userRole={currentUser.role}
               initialOpenNew={financialOpenNew}
+              onDataChanged={() => void reloadData()}
             />
           )}
 
@@ -377,6 +525,7 @@ export default function App() {
               appointments={appointments}
               vaccinations={vaccinations}
               initialParams={notificationParams}
+              onDataChanged={() => void reloadData()}
             />
           )}
 
@@ -389,6 +538,7 @@ export default function App() {
               records={records}
               payments={payments}
               vaccinations={vaccinations}
+              clinicConfig={clinicConfig}
             />
           )}
 
@@ -396,21 +546,15 @@ export default function App() {
             <UsersView
               users={users}
               currentUserId={currentUser.id}
+              onDataChanged={() => void reloadData()}
             />
           )}
         </main>
       </div>
 
-      {/* Classical Mobile Bottom Navigation Bar (Smartphones) */}
       <BottomNav
         currentTab={currentTab}
-        onSelectTab={tab => {
-          setCurrentTab(tab);
-          setAgendaOpenNew(false);
-          setAnimalOpenNew(false);
-          setFinancialOpenNew(false);
-          setVaccinesOpenNew(false);
-        }}
+        onSelectTab={(tab) => handleNavigate(tab)}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         userRole={currentUser.role}
         todayAppointmentCount={todayAppointments.length}
@@ -418,22 +562,13 @@ export default function App() {
         isEasyMode={isEasyMode}
       />
 
-      {/* Mobile Drawer Sheet for Secondary Modules & Accessibility */}
       <MobileMenuDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         currentTab={currentTab}
-        onSelectTab={tab => {
-          setCurrentTab(tab);
-          setAgendaOpenNew(false);
-          setAnimalOpenNew(false);
-          setFinancialOpenNew(false);
-          setVaccinesOpenNew(false);
-        }}
+        onSelectTab={(tab) => handleNavigate(tab)}
         userRole={currentUser.role}
         currentUser={currentUser}
-        allUsers={users}
-        onSwitchUser={handleSwitchUser}
         onLogout={handleLogout}
         pendingVaccineCount={pendingVaccines.length}
         isEasyMode={isEasyMode}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ClipboardList,
   Search,
@@ -58,6 +58,14 @@ export const MedicalRecordsView: React.FC<MedicalRecordsViewProps> = ({
   const [filterType, setFilterType] = useState<'all' | 'consultations' | 'vaccines' | 'prescriptions'>('all');
   const [searchAnimalQuery, setSearchAnimalQuery] = useState('');
 
+  useEffect(() => {
+    if (initialAnimalId) {
+      setSelectedAnimalId(initialAnimalId);
+    } else if (!selectedAnimalId && animals.length > 0) {
+      setSelectedAnimalId(animals[0].id);
+    }
+  }, [initialAnimalId, animals, selectedAnimalId]);
+
   const selectedAnimal = animals.find(a => a.id === selectedAnimalId);
   const selectedTutor = selectedAnimal ? tutors.find(t => t.id === selectedAnimal.tutorId) : null;
 
@@ -87,7 +95,7 @@ export const MedicalRecordsView: React.FC<MedicalRecordsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Prontuário Clínico Eletrônico (REQ 11)
+            Prontuário Clínico Eletrônico
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Histórico integrado de atendimentos, diagnósticos, procedimentos, vacinas e prescrições.
@@ -218,8 +226,8 @@ export const MedicalRecordsView: React.FC<MedicalRecordsViewProps> = ({
                 )}
               </div>
 
-              {/* Filter Tabs for Timeline (DO: Segmented button controls) */}
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium w-fit">
+              {/* Filter Tabs for Timeline */}
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl text-xs font-medium w-full sm:w-fit">
                 <button
                   onClick={() => setFilterType('all')}
                   className={`px-3 py-1.5 rounded-md transition-colors ${

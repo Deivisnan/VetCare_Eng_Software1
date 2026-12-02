@@ -18,7 +18,8 @@ import {
   Veterinarian,
   ClinicalRecord,
   Payment,
-  VaccinationRecord
+  VaccinationRecord,
+  ClinicConfig,
 } from '../types';
 import { formatCurrency, formatDate, exportToCSV } from '../utils/formatters';
 
@@ -30,6 +31,7 @@ interface ReportsViewProps {
   records: ClinicalRecord[];
   payments: Payment[];
   vaccinations: VaccinationRecord[];
+  clinicConfig: ClinicConfig | null;
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
@@ -37,9 +39,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   animals,
   tutors,
   vets,
-  records,
   payments,
-  vaccinations
+  clinicConfig,
 }) => {
   const [reportType, setReportType] = useState<
     'atendimentos' | 'animais' | 'veterinarios' | 'financeiro'
@@ -145,25 +146,27 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Relatórios Gerenciais (REQ 17)
+            Relatórios Gerenciais
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Geração de relatórios consolidados sobre atendimentos, pacientes animais, produtividade e fluxo financeiro.
+            Relatórios consolidados sobre atendimentos, pacientes, produtividade clínica e faturamento.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl shadow-2xs transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4 text-emerald-600" />
             <span>Exportar CSV</span>
           </button>
 
           <button
+            type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-2xs transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4" />
             <span>Imprimir Relatório</span>
@@ -172,10 +175,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </div>
 
       {/* Report Selection Tabs & Date Filters */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-4 no-print">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4 no-print">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           {/* Tabs */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl text-xs font-medium">
             <button
               onClick={() => setReportType('atendimentos')}
               className={`px-3 py-1.5 rounded-md transition-colors ${
@@ -213,39 +216,38 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </button>
           </div>
 
-          {/* Date range picker */}
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-slate-500 font-medium">Período:</span>
             <input
               type="date"
               value={startDate}
               onChange={e => setStartDate(e.target.value)}
-              className="px-2.5 py-1 border border-slate-200 rounded-lg font-mono"
+              className="px-2.5 py-1.5 border border-slate-200 rounded-xl font-mono"
             />
             <span className="text-slate-400">até</span>
             <input
               type="date"
               value={endDate}
               onChange={e => setEndDate(e.target.value)}
-              className="px-2.5 py-1 border border-slate-200 rounded-lg font-mono"
+              className="px-2.5 py-1.5 border border-slate-200 rounded-xl font-mono"
             />
           </div>
         </div>
       </div>
 
       {/* Render Selected Report Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4 printable-card">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 sm:p-6 space-y-4 printable-card">
         {/* Report Official Header */}
         <div className="border-b border-slate-200 pb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-slate-900 capitalize">
+            <h2 className="text-base font-bold text-slate-900">
               {reportType === 'atendimentos' && 'Relatório de Atendimentos e Consultas Clínicas'}
               {reportType === 'animais' && 'Censo de Animais e Pacientes Cadastrados'}
               {reportType === 'veterinarios' && 'Relatório de Produtividade dos Médicos Veterinários'}
               {reportType === 'financeiro' && 'Demonstrativo Financeiro de Receitas e Faturamento'}
             </h2>
             <p className="text-xs text-slate-500">
-              Período de referência: {formatDate(startDate)} a {formatDate(endDate)} · VetCare Gestão Veterinária
+              Período: {formatDate(startDate)} a {formatDate(endDate)} · {clinicConfig?.clinicName || 'VetCare Centro Clínico Veterinário'}
             </p>
           </div>
         </div>

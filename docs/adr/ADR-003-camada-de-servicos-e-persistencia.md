@@ -1,7 +1,7 @@
 # ADR 003: Camada de Serviços Centralizada e Persistência Híbrida para a Sprint 1
 
 ## Status
-Aprovado
+Substituído por [ADR-005](./ADR-005-persistencia-postgresql-e-autenticacao-jwt.md) (Vigente apenas durante a Sprint 1 / 30%)
 
 ## Contexto
 Na primeira fase de implementação (Sprint 1), a prioridade é validar com rapidez o comportamento dos fluxos de negócio, regras de validação (ex: cancelamento com justificativa obrigatória, integridade referencial tutor-animal) e experiência do usuário (UX), minimizando bloqueios de deploy e dependências de infraestrutura de banco de dados em nuvem ou contêineres pesados durante a apresentação acadêmica.

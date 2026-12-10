@@ -6,7 +6,7 @@ import { requestLogger } from './middlewares/requestLogger.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { apiRoutes } from './routes/index.js';
 
-type HelmetFactory = () => express.RequestHandler;
+type HelmetFactory = (options?: { crossOriginResourcePolicy?: { policy: 'same-origin' | 'same-site' | 'cross-origin' } }) => express.RequestHandler;
 
 const helmet: HelmetFactory =
   typeof helmetModule === 'function'
@@ -16,11 +16,19 @@ const helmet: HelmetFactory =
 export function createApp(): express.Application {
   const app = express();
 
+  const allowedOrigins =
+    config.corsOrigin === '*'
+      ? true
+      : config.corsOrigin
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean);
+
   // Security & HTTP Middlewares
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: config.corsOrigin === '*' ? true : config.corsOrigin.split(',').map((o) => o.trim()),
+      origin: allowedOrigins,
       credentials: true,
     })
   );

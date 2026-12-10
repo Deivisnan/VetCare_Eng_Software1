@@ -12,7 +12,14 @@ import {
   Veterinarian,
 } from '../types';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3001/api').replace(/\/+$/, '');
+const DEFAULT_API_URL =
+  typeof window !== 'undefined' &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1'
+    ? 'https://vet-care-eng-software1-8qh8-six.vercel.app/api'
+    : 'http://localhost:3001/api';
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, '');
 const TOKEN_KEY = 'vetcare_auth_token';
 const REQUEST_TIMEOUT_MS = 15000;
 

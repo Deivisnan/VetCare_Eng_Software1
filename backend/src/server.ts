@@ -1,4 +1,4 @@
-import { createApp } from './app.js';
+import { app } from './app.js';
 import { config } from './config/index.js';
 import { closePool, waitForDatabase } from './database/pool.js';
 import { runMigrations } from './database/migrate.js';
@@ -9,7 +9,6 @@ async function bootstrap() {
     await waitForDatabase(10, 1500);
     await runMigrations();
 
-    const app = createApp();
     const server = app.listen(config.port, () => {
       console.log(`\n🐾 VetCare API RESTful v2.0 rodando com PostgreSQL!`);
       console.log(`📡 Endpoint base: http://localhost:${config.port}${config.apiPrefix}`);
@@ -37,4 +36,8 @@ async function bootstrap() {
   }
 }
 
-void bootstrap();
+if (!process.env.VERCEL) {
+  void bootstrap();
+}
+
+export default app;

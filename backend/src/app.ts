@@ -1,10 +1,17 @@
 import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import { config } from './config/index.js';
 import { requestLogger } from './middlewares/requestLogger.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { apiRoutes } from './routes/index.js';
+
+type HelmetFactory = () => express.RequestHandler;
+
+const helmet: HelmetFactory =
+  typeof helmetModule === 'function'
+    ? (helmetModule as unknown as HelmetFactory)
+    : ((helmetModule as unknown as { default: HelmetFactory }).default);
 
 export function createApp(): express.Application {
   const app = express();
@@ -38,3 +45,6 @@ export function createApp(): express.Application {
 
   return app;
 }
+
+export const app = createApp();
+export default app;

@@ -11,3 +11,4 @@ router.put('/:id', authorize('admin'), usersController.update);
 router.delete('/:id', authorize('admin'), usersController.delete);
 
 export const usersRoutes = router;
+

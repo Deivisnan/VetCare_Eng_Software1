@@ -128,3 +128,4 @@ export const animalsRepository = {
     return (res.rowCount ?? 0) > 0;
   },
 };
+

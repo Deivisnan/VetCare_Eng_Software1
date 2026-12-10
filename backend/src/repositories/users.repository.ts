@@ -152,3 +152,4 @@ export const usersRepository = {
     await query('UPDATE password_reset_tokens SET used = TRUE WHERE id = $1', [tokenId]);
   },
 };
+

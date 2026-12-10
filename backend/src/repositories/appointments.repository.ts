@@ -145,3 +145,4 @@ export const appointmentsRepository = {
     return (res.rowCount ?? 0) > 0;
   },
 };
+

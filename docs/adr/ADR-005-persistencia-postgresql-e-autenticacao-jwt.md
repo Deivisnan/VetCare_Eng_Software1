@@ -28,3 +28,4 @@ Decidiu-se implementar:
   - Desempenho previsível com pool de conexões e índices no PostgreSQL (latência < 5ms local).
 - **Negativas / Mitigações:**
   - Exige instância do PostgreSQL ativa para operar; mitigado pelo `docker-compose.yml` de 1 comando (`npm run db:up`), retry automático na conexão ao subir a API e instruções detalhadas no `README.md` para Docker e PostgreSQL nativo.
+

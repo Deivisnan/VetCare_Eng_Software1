@@ -21,3 +21,4 @@ services:
 volumes:
   vetcare_pgdata:
     driver: local
+

@@ -200,3 +200,4 @@ export class ClinicalService {
 }
 
 export const clinicalService = new ClinicalService();
+

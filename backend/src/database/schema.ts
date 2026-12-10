@@ -189,3 +189,4 @@ CREATE INDEX IF NOT EXISTS idx_payments_status_date ON payments(status, created_
 CREATE INDEX IF NOT EXISTS idx_notifications_tutor ON notifications(tutor_id);
 CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id);
 `;
+

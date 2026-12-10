@@ -327,3 +327,4 @@ export const clinicalRepository = {
     return (res.rowCount ?? 0) > 0;
   },
 };
+

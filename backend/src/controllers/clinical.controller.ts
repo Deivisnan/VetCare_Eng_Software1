@@ -101,3 +101,4 @@ export class ClinicalController {
 }
 
 export const clinicalController = new ClinicalController();
+

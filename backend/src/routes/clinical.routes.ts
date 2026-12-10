@@ -23,3 +23,4 @@ router.post('/prescriptions', authorize('admin', 'veterinario'), clinicalControl
 router.delete('/prescriptions/:id', authorize('admin', 'veterinario'), clinicalController.deletePrescription);
 
 export const clinicalRoutes = router;
+

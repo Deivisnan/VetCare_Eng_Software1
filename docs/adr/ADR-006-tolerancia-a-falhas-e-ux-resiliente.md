@@ -26,3 +26,4 @@ Decidiu-se adotar um conjunto coeso de mecanismos de resiliência em ambas as ca
   - Alta confiabilidade operacional mesmo diante de quedas momentâneas de rede ou entradas inválidas.
 - **Negativas / Mitigações:**
   - Maior rigor na definição de contratos de erro e schemas Zod; mitigado pela centralização de tipos e utilitários compartilhados.
+

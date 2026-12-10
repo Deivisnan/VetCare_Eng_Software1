@@ -88,3 +88,4 @@ export const vetsRepository = {
     return (res.rowCount ?? 0) > 0;
   },
 };
+

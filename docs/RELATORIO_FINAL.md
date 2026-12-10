@@ -66,3 +66,4 @@ O banco de dados `vetcare_db` conta com 12 tabelas integradas por chaves estrang
 - **Compilação Estrita:** `npm run lint` (`tsc --noEmit`) e `npm run build` validados com **0 erros** em ambos os workspaces.
 - **Tolerância a Falhas:** `ErrorBoundary`, cliente HTTP com timeout (15s) e retry automático, pool PostgreSQL com retry na inicialização, transações ACID e `graceful shutdown`.
 - **Ambiente Limpo de Produção:** Remoção total de botões de login rápido, alternadores de teste, status simulados e armazenamento mockado no navegador.
+

@@ -1,11 +1,16 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { config } from '../config/index.js';
 
+const isLocalDb =
+  config.database.connectionString.includes('localhost') ||
+  config.database.connectionString.includes('127.0.0.1');
+
 export const pool = new Pool({
   connectionString: config.database.connectionString,
   max: config.database.max,
   idleTimeoutMillis: config.database.idleTimeoutMillis,
   connectionTimeoutMillis: config.database.connectionTimeoutMillis,
+  ...(isLocalDb ? {} : { ssl: { rejectUnauthorized: false } }),
 });
 
 pool.on('error', (err) => {
@@ -67,3 +72,4 @@ export async function waitForDatabase(maxRetries = 10, delayMs = 1500): Promise<
 export async function closePool(): Promise<void> {
   await pool.end();
 }
+

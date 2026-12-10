@@ -28,6 +28,16 @@ export function createApp(): express.Application {
   app.use(express.urlencoded({ extended: true }));
   app.use(requestLogger);
 
+  // Root Info Route
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'VetCare API RESTful',
+      version: '2.0.0',
+      health: `${config.apiPrefix}/health`,
+    });
+  });
+
   // API Routes
   app.use(config.apiPrefix, apiRoutes);
 
